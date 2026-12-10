@@ -11,6 +11,7 @@ worse than "the rule never matches". Pipeline:
 import re
 
 from .compiler import extract_outcome
+from .keywords import FEATURES
 from .phrases import PHRASE_RE, said
 
 KIND_WORDS = r"(?:transfers?|mfs cash-?outs?|card payments?|bill payments?|logins?|log-ins?)"
@@ -149,8 +150,8 @@ def _fact(s):
         return "f.mins_since_sim_swap"
     if "password" in s and "reset" in s:
         if re.search(r"\bthis (?:password )?reset\b", s) and not re.search(r"latest|last|previous|earlier|most recent", s):
-            return "event.method" if re.search(r"method|how|done by|made (?:by|through|via)|was (?:done |made )?(?:by|through|via)", s) else "unknown.reset"
-        if re.search(r"method|how|done by|made (?:by|through|via)|was (?:done |made )?(?:by|through|via)", s):
+            return "event.method" if re.search(r"method|how|\bway\b|done by|made (?:by|through|via)|was (?:done |made )?(?:by|through|via)", s) else "unknown.reset"
+        if re.search(r"method|how|\bway\b|done by|made (?:by|through|via)|was (?:done |made )?(?:by|through|via)", s):
             return "f.last_reset_method"
         return "f.mins_since_reset"
     if re.search(r"\bold device\b", s):
@@ -161,9 +162,9 @@ def _fact(s):
         if re.search(r"\bthis (?:device )?change\b", s) and not re.search(r"latest|last|previous|earlier|most recent", s):
             return "event.new_device_id"
         return "f.new_device"
-    if re.search(r"changed (?:their |the |his |her )?device|device change", s):
+    if re.search(r"changed (?:their |the |his |her )?device|device change|device (?:was |has been )?(?:changed|switched)", s):
         return "f.mins_since_device_change"
-    if re.search(r"fail(?:ed)? (?:to )?log", s) or "failed login" in s:
+    if re.search(r"fail(?:ed)? (?:to )?log|unsuccessful log", s) or "failed login" in s:
         if w is None:
             return "f.mins_since_fail"
         if "device" in s:
@@ -220,7 +221,7 @@ def _fact(s):
             if re.search(r"ago|since", s):
                 return "f.mins_since_out"
             raise Fail("outgoing without window")
-        if re.search(r"\b(?:sum|total|add\w* up|amounts?)\b", s):
+        if re.search(r"\b(?:sum|total|add\w* up|amounts?|taka)\b", s):
             if inc and w == 30:
                 return "f.out_sum_30m_inc"
             return "f.out_sum_%dm" % w if w in (15, 30, 60, 90) else "unknown.out_sum_%dm" % w
@@ -231,7 +232,7 @@ def _fact(s):
         raise Fail("windowed subject matched no feature: %r" % s)
     if re.search(r"never paid|not paid .* before|new payee|paid before|payee is new", s):
         return "counterparty.is_new"
-    if "first paid" in s:
+    if re.search(r"first paid|started paying|first sent money", s):
         return "event.counterparty.first_seen" if re.search(r"\bdate\b", s) else "counterparty.first_seen_days"
     if "confirmed" in s and "fraud" in s:
         return "counterparty.confirmed_fraud"
@@ -243,7 +244,7 @@ def _fact(s):
         return "txn.geo_is_home"
     if re.search(r"\bhour\b", s):
         return "txn.hour"
-    if re.search(r"available balance|could still spend|can still spend|\bbalance\b", s):
+    if re.search(r"available balance|available to spend|could still spend|can still spend|\bbalance\b", s):
         return "account.balance"
     if "average monthly" in s:
         return "event.customer.avg_monthly_out"
@@ -505,7 +506,7 @@ class _P:
                 leaf = _leaf("the zzz " + text, self.vals)
                 leaf["fact"] = self.last_fact
                 return leaf
-            leaf = _leaf(text, self.vals)
+            leaf = _sane(_leaf(text, self.vals), text)
             self.last_fact = leaf.get("fact")
             return leaf
         raise Fail("unexpected %r" % (k,))
@@ -581,6 +582,30 @@ def _protect(t):
     t = re.sub(r"\b(which is (?:never|always) true)", r"", t)
     t = re.sub(r"\s+", " ", t)
     return t
+
+
+_NUMERIC_AGG = ("count", "sum", "max", "mins_since", "distinct")
+_CMP_WORDS = re.compile(r"_(?:less|more|than|least|most|fewer|greater|over|under|above|below)(?:_|$)")
+_AMOUNT_FILTERED = ("f.dev_big_60m", "f.small_card_10m")    # counts whose definition has a Taka threshold
+
+
+def _sane(leaf, text):
+    """W-22: a cheap type/unit check on a parsed leaf. A wrong tree is worse than None (under "not" it becomes always
+    true), so these give up and let the rule go to the LLM / never-match instead."""
+    f = leaf.get("fact")
+    if not isinstance(f, str):
+        return leaf
+    spec = FEATURES.get(f)
+    if spec and str(spec["agg"]).split(":")[0] in _NUMERIC_AGG:
+        vals = leaf["value"] if isinstance(leaf.get("value"), list) else [leaf.get("value")]
+        if leaf["op"] != "is_missing" and any(isinstance(v, (str, bool)) for v in vals):
+            raise Fail("text value on a numeric keyword %s" % f)                          # J2
+        if re.search(r"\btaka\b", text) and str(spec["agg"]).split(":")[0] in ("count", "distinct", "mins_since") \
+                and f not in _AMOUNT_FILTERED:
+            raise Fail("a Taka amount compared with %s" % f)                              # J1
+    if f.startswith("unknown.") and _CMP_WORDS.search(f):
+        raise Fail("comparison words inside the subject: %s" % f)                         # J3
+    return leaf
 
 
 def parse_rule(text):

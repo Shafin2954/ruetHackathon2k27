@@ -6,9 +6,9 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 ## Current status
 - **Phase:** core done; rules: hand parser first -> OpenAI gpt-5.4-mini (Gemini flash-lite only if the parser cannot read the text) -> deterministic guards (invented keyword, window / include-current) -> parser tree or `unknown.*`; parser alone 458/458 on all corpora
 - **Live URL:** https://night-watch-sh54.onrender.com  (Render Free, Singapore, service `night-watch-sh54`, auto-deploy from `main`)
-- **Last replay (local, 19:53, both `RULES_LLM=off` and LLM on):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all
+- **Last replay (local, 20:01, both `RULES_LLM=off` and LLM on):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all
 - **Last replay (live, 19:56, a630f8f = code of 886dbb0):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all; max latency 1.6 s
-- **Rule corpora (458 texts, 8 files):** compile path with LLM off `458/458`; guard flags `0/457` expected trees; LLM path with guards: hard + D + E `89/89`, C + holdout `93/93`; B's features `30/30`, engine facts `65/65`, engine B-6 OK; compile guard/policy `15/15`
+- **Rule corpora (519 texts, 10 files):** compile path with LLM off `515/519` (4 None, no wrong trees); blind F `38/42`, blind G `19/19`; LLM path with guards: blind F + G `61/61`, hard + D + E `89/89`, C + holdout `93/93`; guard flags 0 expected trees; B's features `30/30`, engine `65/65`, B-6 OK
 - **Working:** everything in PS §5-§10 + rule compile with three layers
 - **Broken / missing:** nothing known
 - **Work for worker B:** `logs/tasks-for-worker-b.md` (now B-8: second blind set on today's changes); B reports bugs in `logs/worker-b-rules.md` under "Bugs for worker A"
@@ -317,3 +317,16 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** none. Known limit (W-05): a Render restart loses open nights; mitigated by no pushes after 21:58 and the pingers.
 - **Watcher items:** watcher 19:57 items 1-3 answered.
 - **Next:** final live replay and FINAL status by 21:50.
+
+### [20:02 BST] W-22: parser type/unit sanity check, BUG-J1..J4; LLM score on blind F + G
+- **Goal:** W-22 / B's blind round F: the parser gave 3 wrong trees (J1 `f.out_cnt_60m gt 120000` for "paid out more than 120000 Taka"; J2 `f.mins_since_reset eq "CALL_CENTER"`; J3 `unknown.the_customer_had_less_than_taka lt 2000`) and 7 None. Plus the primary-path score on F.
+- **Changes:** `app/fallback_parser.py`:
+  - `_sane(leaf, clause)` on every parsed leaf (wrong tree -> give up, the rule goes to the LLM / never-match): a text or boolean value on a numeric keyword (count / sum / max / distinct / mins_since); "Taka" in a clause compiled to a count / distinct / mins_since keyword, except the two counts whose definition has a Taka threshold (`f.dev_big_60m`, `f.small_card_10m`); an `unknown.*` name that contains a greater/less comparison word (the comparison was read as part of the subject).
+  - Cues: a Taka amount of outgoing payments is a sum (J1); "the way ... was reset" is the method (J2); "available to spend" is the balance (J3); "unsuccessful login", "the device was changed N minutes ago", "started paying this payee" (J4).
+- **Decisions:** the first version of the Taka check also hit `f.dev_big_60m` / `f.small_card_10m` (11 corpus regressions) and the comparison-word check also hit the eq verb "equals" kept in an unknown slug; both narrowed. Left as None (safe, the LLM reads them): "moved the account to the device", "customers who logged in or sent transfers from this device", "had the memo", unquoted "46-59".
+- **Spec refs:** RL §1.4 (a wrong leaf under `not`), RL §1.5 (types), RL §2.
+- **Tests:** LLM path with guards (OpenAI, about $0.12): blind F + G `llm-only corpus: 61/61`. Offline `tests/test_rules_corpus.py`: `b 86/86`, `c 46/46`, `d 33/33`, `e 20/20`, `f 38/42`, `g 19/19`, `hard 36/36`, `holdout 47/47`, `wide 171/171`, `corpus: 515/519 fallback`, compile path `515/519`, never worse OK, guard OK. `tests/test_core_compile_guard.py` OK; features `30/30`; engine `65/65`, B-6 OK; field-phrase differential vs 20db495 unchanged (2 improvements only). Local replay (20:01) on `RULES_LLM=off` and LLM servers: Night 0 `40/40`, CORE-ISO `77/77`, CORE-LEDGER `116/116`, CORE-ORDER `85/85`, CORE-RUSH `190/190`, duplicates identical on all.
+- **Deploy:** this push auto-deploys (also carries the 19:58 robustness entry).
+- **Problems / open questions:** none.
+- **Watcher items:** W-22 addressed.
+- **Next:** live replay after the deploy settles; FINAL by 21:50.
