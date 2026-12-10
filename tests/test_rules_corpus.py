@@ -20,7 +20,14 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from app import compiler  # noqa: E402
 from app.fallback_parser import parse_rule  # noqa: E402
 
-CORPUS = json.load(open(os.path.join(os.path.dirname(__file__), "rules_corpus.json"), encoding="utf-8"))
+import glob  # noqa: E402
+
+# Every tests/rules_corpus*.json (A's original + B's rules_corpus_b.json); each item remembers its file.
+CORPUS = []
+for _f in sorted(glob.glob(os.path.join(os.path.dirname(__file__), "rules_corpus*.json"))):
+    for _i in json.load(open(_f, encoding="utf-8")):
+        _i["_file"] = os.path.basename(_f)
+        CORPUS.append(_i)
 norm = lambda c: json.dumps(c, sort_keys=True, ensure_ascii=False)  # noqa: E731
 
 
@@ -51,13 +58,19 @@ def main():
         res, dt = asyncio.run(run_llm())
     else:
         res, dt = [parse_rule(i["text"]) for i in CORPUS], 0.0
-    ok = 0
+    ok, per = 0, {}
     for i, r in zip(CORPUS, res):
         good = check(i, r)
         ok += good
+        f = per.setdefault(i["_file"], [0, 0])
+        f[0] += good
+        f[1] += 1
         if not good:
-            print("MISS:", i["text"][:100])
-            print("   got:", norm(r["when"]) if r else None)
+            print("MISS [%s] %s:" % (i["_file"], i.get("note", "")), i["text"][:110])
+            print("   want:", norm(i["when"]), i["decision"], i["reason"], i["freeze"], i["stop"])
+            print("   got: ", (norm(r["when"]), r["then"]["decision"], r["then"]["reason"], r["then"]["freeze"], r["stop"]) if r else None)
+    for f, (a, b) in sorted(per.items()):
+        print("  %s: %d/%d" % (f, a, b))
     print("corpus: %d/%d %s (%.1fs)" % (ok, len(CORPUS), "llm" if "--llm" in sys.argv else "fallback", dt))
     if "--llm" not in sys.argv:
         bad = 0
