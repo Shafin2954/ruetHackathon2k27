@@ -1,0 +1,35 @@
+#!/bin/sh
+# Night Watch guard rails: freeze + "repo must be private before 22:00". Enabled by: git config core.hooksPath .githooks
+
+FREEZE_EPOCH=1796918280     # 2026-12-10 21:58:00 BST
+DEADLINE_EPOCH=1796918400   # 2026-12-10 22:00:00 BST
+now=$(date -u +%s)
+if [ "$now" -ge "$FREEZE_EPOCH" ]; then
+  echo "BLOCKED: code freeze since 21:58 BST on 10 Dec. No pushes (a push may redeploy and zero the score)." >&2
+  exit 1
+fi
+
+# Block force pushes / remote deletions
+while read -r local_ref local_sha remote_ref remote_sha; do
+  case "$local_sha" in 0000000000000000000000000000000000000000)
+    echo "BLOCKED: deleting remote refs is not allowed ($remote_ref)." >&2; exit 1;;
+  esac
+  case "$remote_sha" in 0000000000000000000000000000000000000000) ;; *)
+    if ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+      echo "BLOCKED: non-fast-forward push to $remote_ref. Pull --rebase first; never force-push." >&2
+      exit 1
+    fi;;
+  esac
+done
+
+# Repo must be private until 22:00
+if [ "$now" -lt "$DEADLINE_EPOCH" ] && command -v gh >/dev/null 2>&1; then
+  url=$(git remote get-url "$1" 2>/dev/null)
+  repo=$(printf '%s' "$url" | sed -E 's#(git@github.com:|https://github.com/)##; s#\.git$##')
+  vis=$(gh repo view "$repo" --json visibility -q .visibility 2>/dev/null)
+  if [ "$vis" = "PUBLIC" ]; then
+    echo "BLOCKED: $repo is PUBLIC. Contest rules: keep it private until 22:00. Ask the team lead to make it private." >&2
+    exit 1
+  fi
+fi
+exit 0

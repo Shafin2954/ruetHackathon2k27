@@ -1,0 +1,50 @@
+#!/bin/sh
+# Night Watch guard rails: freeze, secrets, log.md. Enabled by: git config core.hooksPath .githooks
+# Never bypass with --no-verify (AGENTS.md §0).
+
+FREEZE_EPOCH=1796918280   # 2026-12-10 21:58:00 BST (15:58:00Z)
+now=$(date -u +%s)
+if [ "$now" -ge "$FREEZE_EPOCH" ]; then
+  echo "BLOCKED: code freeze since 21:58 BST on 10 Dec. No commits until finalists are announced (14 Dec 22:00)." >&2
+  exit 1
+fi
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$staged" ] && exit 0
+
+# 1) forbidden files
+bad_files=$(printf '%s\n' "$staged" | grep -E '(^|/)\.env($|\.)|\.pem$|\.key$|(^|/)id_rsa|(^|/)id_ed25519|credentials.*\.json$|service[-_]account.*\.json$|\.p12$|\.pfx$' | grep -v -E '\.env\.example$')
+if [ -n "$bad_files" ]; then
+  echo "BLOCKED: these files look like secrets and must not be committed:" >&2
+  printf '  %s\n' $bad_files >&2
+  exit 1
+fi
+
+# 2) secret patterns in added lines
+hits=$(git diff --cached -U0 --diff-filter=ACMR -- . ':(exclude).githooks/*' | grep -E '^\+' | grep -E -i \
+  'sk-ant-[a-z0-9_-]{10,}|sk-(proj-)?[a-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abpr]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY-----|(api[_-]?key|secret|token|password)[\"'\'' ]*[:=][ \"'\'']*[A-Za-z0-9_\-]{24,}')
+if [ -n "$hits" ]; then
+  echo "BLOCKED: staged changes look like they contain a secret:" >&2
+  printf '%s\n' "$hits" | cut -c1-120 >&2
+  echo "Move it to an env var on the host. If this is a false positive, reword the line." >&2
+  exit 1
+fi
+
+# 3) log.md must be updated with any change other than WATCHER.md
+others=$(printf '%s\n' "$staged" | grep -v -E '^(log\.md|WATCHER\.md)$')
+if [ -n "$others" ] && ! printf '%s\n' "$staged" | grep -q -E '^log\.md$'; then
+  echo "BLOCKED: update log.md (status block + a new entry) in the same commit. See AGENTS.md §3." >&2
+  exit 1
+fi
+
+# 4) large files
+for f in $staged; do
+  if [ -f "$f" ]; then
+    sz=$(wc -c < "$f" | tr -d ' ')
+    if [ "$sz" -gt 5000000 ]; then
+      echo "BLOCKED: $f is larger than 5 MB." >&2
+      exit 1
+    fi
+  fi
+done
+exit 0
