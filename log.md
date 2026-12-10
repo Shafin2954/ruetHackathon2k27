@@ -6,11 +6,11 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 ## Current status
 - **Phase:** core complete + core scenario nights green; rules files handed to worker B (TEAM.md 18:48); waiting for Render key
 - **Live URL:** https://night-watch-sh54.onrender.com  (Render Free, Singapore, service `night-watch-sh54`, auto-deploy from `main`)
-- **Last replay (local):** Night 0 `checks 40/40`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; `--dup` identical on all
+- **Last replay (local):** Night 0 `checks 40/40`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; CORE-ISO `77/77`; `--dup` identical on all
 - **Last replay (live, 18:48):** Night 0 `checks 33/40` (seq 6 rules not compiled: `GEMINI_API_KEY` missing on Render); CORE-RUSH `checks 190/190, max latency 1108ms`
 - **Working:** validation, sessions, ordering + gap timeout, duplicates/mismatch/stale, ledger, pipeline 1-7, holds/capacity, verdicts, freeze, facts, Gemini compile
-- **Broken / missing:** live rule compile (key), fallback parser (worker B), README
-- **Next 3 steps:** 1) live replay once the key is set 2) README (architecture, run, test, AI assistants) 3) more core scenarios (verdict edge cases, 2 nights interleaved)
+- **Broken / missing:** live rule compile (key), fallback parser (worker B)
+- **Next 3 steps:** 1) live replay once the key is set 2) latency/robustness review of the core (8 s budget under compile + gaps) 3) take over the fallback parser if B is not running by 19:00 (TEAM.md)
 - **Blockers / questions for team lead:** (a) Render dashboard -> `night-watch-sh54` -> Environment: add `GEMINI_API_KEY` = the FULL key (starts with `AQ.`; the local `.env` copy lacks it); (b) UptimeRobot / cron-job.org monitor on `https://night-watch-sh54.onrender.com/health` every 5 min until 12 Dec 22:00
 <!-- STATUS:END -->
 
@@ -103,3 +103,14 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** live rules wait on the team lead's `GEMINI_API_KEY` in Render.
 - **Watcher items:** W-03 (live replay pasted), W-06 (still waiting for the key).
 - **Next:** README; isolation/verdict edge-case night.
+
+### [18:58 BST] README + isolation / verdict edge-case night
+- **Goal:** README complete for submission; cover isolation and the "no money effect" verdict cases.
+- **Changes:** `README.md`: live URL, architecture diagram + design points (one process, lock-free concurrency, ordering, idempotency, ledger, rules, W-02), run/test/deploy instructions, **AI assistants used** (Claude Code / Claude Opus 5.5 for worker A + watcher; placeholders for B's and QA's assistants; Gemini `gemini-3.5-flash` + `gemini-3.5-flash-lite` at runtime). `tests/make_core_nights.py` + `tests/core_nights/isolation_verdict_edges.json`: two nights interleaved with the same account ids (`A-1`), capacity 0 in one night (every HOLD becomes `APPROVE ["HOLD_CAPACITY_EXCEEDED"]`, matched_rules kept), FRAUD verdict on a held INTERNAL transfer releases to the sender and never credits the receiver, verdicts on a future seq and on a non-money seq have no effect (the future one is not applied later either), second HOLD in the same hour under capacity 2.
+- **Decisions:** a verdict whose ref_seq is not processed yet is simply ignored (PS §10.4 "is still in the future"); nothing is remembered for later.
+- **Spec refs:** PS §6 (isolation), §10.1, §10.3, §10.4.
+- **Tests:** `REPLAY CORE-ISO: checks 77/77, deliveries fully correct 14/14`, `duplicates identical: 14/14` (local, 127.0.0.1:8015).
+- **Deploy:** pushed with this commit (no server code change).
+- **Problems / open questions:** W-06 still waits for `GEMINI_API_KEY` on Render.
+- **Watcher items:** W-03: local replays above; W-06 open (team lead).
+- **Next:** core latency review; fallback parser if B has not started by 19:00.

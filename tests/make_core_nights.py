@@ -169,10 +169,40 @@ def night_rush():
     return {"night": "CORE-RUSH", "deliveries": D}
 
 
+# ---------------------------------------------------------------- night 4: two interleaved nights + verdict edge cases
+def night_isolation():
+    X, Y = "S-CORE-ISO-X", "S-CORE-ISO-Y"
+    rules = {"version": "T-4", "default": {"decision": "APPROVE", "reason": "NONE"}, "rules": [
+        {"id": "R1", "priority": 1, "enabled": True,
+         "text": "If the amount is 500 Taka or more, hold it for the analysts as card testing, and keep checking the rest."}]}
+    D = []
+    D.append(d(start(X, [("A-1", 1000)], rules, cap=0), 200, ACK))
+    D.append(d(start(Y, [("A-1", 5000), ("A-2", 0)], rules, cap=2), 200, ACK))
+    D.append(d(transfer(Y, 2, "22:01:00", "A-1", 600, "A-2", rail="INTERNAL"), 200,
+               money("HOLD", ["CARD_TESTING"], ["R1"], 4400, facts={})))
+    D.append(d(transfer(X, 2, "22:01:00", "A-1", 600, "X-1"), 200,                       # capacity 0 in night X
+               money("APPROVE", ["HOLD_CAPACITY_EXCEEDED"], ["R1"], 400, facts={})))
+    D.append(d(ev(Y, 3, "ANALYST_VERDICT", "22:02:00", ref_seq=2, verdict="FRAUD"), 200, ACK))  # release 600
+    D.append(d(ev(Y, 4, "ANALYST_VERDICT", "22:03:00", ref_seq=9, verdict="LEGIT"), 200, ACK))  # future: no effect
+    D.append(d(ev(Y, 5, "ANALYST_VERDICT", "22:04:00", ref_seq=1, verdict="FRAUD"), 200, ACK))  # not money: no effect
+    D.append(d(transfer(Y, 6, "22:05:00", "A-2", 10, "A-1", rail="INTERNAL"), 200,           # held INTERNAL never credited A-2
+               money("DECLINE", ["INSUFFICIENT_FUNDS"], [], 0)))
+    D.append(d(transfer(X, 3, "22:05:00", "A-1", 400, "X-1"), 200, money("APPROVE", ["NONE"], [], 0, facts={})))
+    D.append(d(ev(Y, 7, "REMITTANCE_IN", "22:06:00", customer=cust(2), account_id="A-2", amount=100,
+                  source_country="MY"), 200, money("APPROVE", ["NONE"], [], 100)))
+    D.append(d(transfer(Y, 8, "22:07:00", "A-2", 100, "A-1", rail="INTERNAL"), 200,
+               money("APPROVE", ["NONE"], [], 0, facts={})))                              # A-1: 5000 + 100
+    D.append(d(ev(Y, 9, "BILL_PAY", "22:08:00", customer=cust(1), account_id="A-1", amount=5100,
+                  biller_category="WATER"), 200, money("HOLD", ["CARD_TESTING"], ["R1"], 0, facts={})))  # 2nd hold this hour
+    D.append(d(ev(Y, 10, "SESSION_END", "22:30:00"), 200, ACK))
+    D.append(d(ev(X, 4, "SESSION_END", "22:30:00"), 200, ACK))
+    return {"night": "CORE-ISO", "deliveries": D}
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for name, night in (("ledger_holds_verdicts_freeze", night_ledger()), ("ordering_gap_dup_validation", night_ordering()),
-                        ("rush_30_one_account", night_rush())):
+                        ("rush_30_one_account", night_rush()), ("isolation_verdict_edges", night_isolation())):
         with open(os.path.join(OUT, name + ".json"), "w", encoding="utf-8", newline="\n") as f:
             json.dump(night, f, indent=1, ensure_ascii=False)
         print("wrote", name)
