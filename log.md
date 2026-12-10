@@ -7,7 +7,7 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Phase:** core done; rules: hand parser first -> OpenAI gpt-5.4-mini (Gemini flash-lite only if the parser cannot read the text) -> deterministic guards (invented keyword, window / include-current) -> parser tree or `unknown.*`; parser alone 458/458 on all corpora
 - **Live URL:** https://night-watch-sh54.onrender.com  (Render Free, Singapore, service `night-watch-sh54`, auto-deploy from `main`)
 - **Last replay (local, 20:32, both `RULES_LLM=off` and LLM on):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all
-- **Last replay (live, 20:16, f379f42 = code of 725eae3):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all; max latency 2.0 s
+- **Last replay (live, 20:34, 7878fe2):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all; max latency 1.8 s
 - **Rule corpora (545 texts, 11 files):** compile path with LLM off `540/545` (5 None, no wrong trees); blind holdout2 `25/26`; LLM path with guards: blind F + G `61/61`, hard + D + E `89/89`, C + holdout `93/93`; guard flags 0 expected trees; B's features `30/30`, engine `65/65`, realistic night H `84/84`, B-6 OK
 - **Working:** everything in PS §5-§10 + rule compile with three layers
 - **Broken / missing:** nothing known
@@ -354,3 +354,14 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** team lead: teammate 3's assistant and the Team section (status block).
 - **Watcher items:** W-24, W-23 addressed; W-22 live-verified at 20:16.
 - **Next:** live replay after the deploy; check-ins 20:53 / 21:17; FINAL by 21:50.
+
+### [20:34 BST] Live replay of the W-23/W-24 deploy
+- **Goal:** verify 7878fe2 on the live URL.
+- **Changes:** `log.md` only (committed locally, pushed with the next fix or the final push).
+- **Decisions:** replayed after Render reported 7878fe2 live (20:33:59).
+- **Spec refs:** PS §5 (8 s).
+- **Tests:** live `--dup`: `P-03 40/40 (1793ms)`, `CORE-ISO 77/77 (1289ms)`, `CORE-LEDGER 116/116 (1537ms)`, `CORE-ORDER 85/85 (1622ms)`, `CORE-RUSH 190/190 (1226ms)`, duplicates identical on all; `/health` ok.
+- **Deploy:** 7878fe2 live.
+- **Problems / open questions:** none.
+- **Watcher items:** W-23, W-24 live.
+- **Next:** check-ins 20:53 / 21:17; FINAL by 21:50.
