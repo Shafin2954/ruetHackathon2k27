@@ -62,3 +62,11 @@ Owner: teammate 3 (see `docs/TEAM.md`). **20:28 BST: teammate 3 had made no comm
 - **Deploy:** not deployed.
 - **Problems / open questions:** external uptime monitor still unconfirmed (status block).
 - **Next:** final live replay 21:45; refresh ⟳ numbers in `docs/VIDEO_SCRIPT.md`.
+
+### [21:18 BST] Validation probe (21 subtle cases) + score self-assessment
+- **Goal:** strongest evidence for the Validation dimension (7 marks) beyond CORE-ORDER's one-case-per-code, and an honest per-dimension estimate for the team.
+- **Changes:** none committed (probe script run against a local `RULES_LLM=off` server on port 8766, then stopped).
+- **Tests:** 21 cases, all as the spec requires: amount 10.5 / true / 0 / "100" -> 400 INVALID_FIELD; unknown rail / segment / age band -> INVALID_FIELD; ts with "Z", fractional seconds, 30 Feb -> INVALID_FIELD; `counterparty.first_seen` key absent -> MISSING_FIELD, bad date -> INVALID_FIELD; customer.id null and device_id absent -> MISSING_FIELD; seq 0 / "2" -> INVALID_FIELD; type "transfer" -> UNKNOWN_TYPE; INTERNAL to an unknown A- account -> UNKNOWN_ACCOUNT; a JSON array body -> MALFORMED_JSON; memo absent -> 200. One case first looked wrong: received_at earlier than ts -> 400 INVALID_FIELD; PS §7.2 says received_at is "never earlier than ts", so that is an impossible value and the server is right (my expectation was wrong).
+- **Self-assessment (our tests, not the grader's):** Facts & features 18 and Rule engine 14: every test green (features 30/30, engine nights exact, corpora 540/545 without AI, 61/61 blind with AI), risk = unseen wordings / LLM outage; Concurrency 12: rush exactly 10 of 30 approved, 190/190 live; Out-of-order 12: CORE-ORDER 85/85 live; Consequences 12: follows rule correctness; Ledger 10: 116/116 live; Idempotency 9: duplicates identical on every night, received_at excluded (organizer-confirmed); Validation 7: 21/21 subtle cases + all codes; Isolation 6: 77/77 live. Biggest risk overall: uptime during the 48 h (external monitor unconfirmed; a restart loses open nights).
+- **Deploy:** not deployed.
+- **Next:** final live replay 21:43.
