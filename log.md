@@ -4,14 +4,14 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** core done; rules: OpenAI gpt-5.4-mini -> Gemini flash-lite -> hand-written fallback parser; A keeps the rules files (B not started by 19:00, TEAM.md)
+- **Phase:** core done; rules: OpenAI gpt-5.4-mini -> Gemini flash-lite -> hand-written fallback parser; now widening the fallback parser (W-10)
 - **Live URL:** https://night-watch-sh54.onrender.com  (Render Free, Singapore, service `night-watch-sh54`, auto-deploy from `main`)
 - **Last replay (local, 19:00):** Night 0 `checks 40/40`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; CORE-ISO `77/77`; `--dup` identical on all
-- **Last replay (live, 18:52, Gemini build):** Night 0 `40/40`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; CORE-ISO `77/77`; dup identical on all
-- **Working:** everything in PS §5-§10 + LLM rule compile (OpenAI primary)
-- **Broken / missing:** nothing known; fallback parser covers the desk's standard phrasings (17/19 corpus, all nights)
-- **Next 3 steps:** 1) live replay after the team lead adds `OPENAI_API_KEY` on Render 2) widen the corpus (more paraphrases per keyword) 3) final checks + FINAL status
-- **Blockers / questions for team lead:** (a) Render -> `night-watch-sh54` -> Environment: add `OPENAI_API_KEY` (same as your `.env`); (b) uptime pinger on `/health` every 5 min (guide given in chat)
+- **Last replay (live, 19:12, OpenAI build):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all; max latency 2.5 s (first compile)
+- **Working:** everything in PS §5-§10 + LLM rule compile (OpenAI primary, key confirmed on Render 19:04) + fallback parser
+- **Broken / missing:** fallback parser misses 2/19 corpus texts (non-standard wording) -> W-10
+- **Next 3 steps:** 1) W-10: corpus with >=2 paraphrases per keyword row + every operator phrasing, parser to 100% with `RULES_LLM=off` 2) re-run all nights local (LLM on and off) + live 3) feature freeze 21:30, FINAL status
+- **Blockers / questions for team lead:** (a) uptime pinger on `/health` every 5 min (guide given in chat): please confirm it is set; (b) optional (W-09): Render -> `night-watch-sh54` -> Settings -> Build Filters -> Ignored paths `*.md`, `logs/**`, `docs/**`, `tests/**`, `tools/**`, so docs-only pushes don't redeploy
 <!-- STATUS:END -->
 
 ---
@@ -142,3 +142,14 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** live still needs `OPENAI_API_KEY` on Render; until then live compiles go Gemini free quota (exhausted today) -> parser.
 - **Watcher items:** W-06: fallback parser in place (parser-only run passes Night 0 40/40).
 - **Next:** live replay; wider corpus.
+
+### [19:14 BST] OpenAI key live, offline-compile test, LLM budget (W-07, W-08, W-09)
+- **Goal:** close the watcher items from 1769bc0 and confirm the live service compiles with OpenAI.
+- **Changes:** `app/compiler.py`: docstring now names `app/fallback_parser.py` (the import was already fixed in c21061e). `tests/test_rules_corpus.py`: offline mode also runs the real compile path `compiler._compile_text` with `RULES_LLM=off` and fails unless every text the parser handles comes back with `source: "hand"` and the same tree.
+- **Decisions:** LLM budget (W-08), measured with one real call: a compile is 3337 input tokens (3200 of them served from OpenAI's prompt cache, because the 3.1k-token system prompt is identical every time) + ~100 output tokens, no reasoning tokens. Even at a pessimistic $1/M input and $5/M output that is < $0.004 per compile. Every distinct rule text is compiled once per process (cache by exact text), so 50 hidden nights x 10 distinct texts = 500 compiles = about $2 of the $27 credit. The keep-warm loop only calls the free `GET /v1/models/<model>` endpoint (no tokens, no Gemini generate quota). Gemini flash-lite stays only as a hedge (fires after 2.5 s or on an OpenAI error); no other free-tier Gemini model is used. No more fresh-text latency tests on the live URL. W-09: build filters are a dashboard setting on a non-blueprint service, so it is a request to the team lead (status block); redeploys before 21:58 are harmless (Render switches instances with zero downtime; state only matters from 22:00).
+- **Spec refs:** AGENTS.md §4 (LLM: cache, timeout, fallback); RL §1.8.
+- **Tests:** `python -X utf8 tests/test_rules_corpus.py` -> `corpus: 17/19 fallback`, `compile with RULES_LLM=off goes through the fallback parser: OK`. Live replay (c21061e/7436a68, OpenAI key present per Render log 19:04 `OPENAI_API_KEY present`): `REPLAY P-03: checks 40/40, deliveries fully correct 7/7, max latency 2428ms`; `REPLAY CORE-ISO: checks 77/77 ... 2530ms`; `REPLAY CORE-LEDGER: checks 116/116 ... 1130ms`; `REPLAY CORE-ORDER: checks 85/85 ... 1849ms`; `REPLAY CORE-RUSH: checks 190/190 ... 1071ms`; duplicates identical 7/7, 14/14, 19/19, 22/22, 32/32.
+- **Deploy:** this commit auto-deploys (no runtime change except a docstring).
+- **Problems / open questions:** fallback parser 17/19 -> W-10 next.
+- **Watcher items:** W-07 (already verified by watcher; docstring fixed + offline-compile test added as asked), W-08 addressed (numbers above), W-09 answered (request to team lead in status block).
+- **Next:** W-10: widen the parser corpus to every keyword row and operator phrasing; target 100% with `RULES_LLM=off`.

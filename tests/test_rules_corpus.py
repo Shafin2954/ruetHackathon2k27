@@ -3,6 +3,10 @@
   python -X utf8 tests/test_rules_corpus.py            # fallback parser only (offline, deterministic)
   python -X utf8 tests/test_rules_corpus.py --llm      # full compile path (LLM first), needs keys in .env
 
+The offline mode also runs the real compile path (compiler._compile_text) with RULES_LLM=off and checks that
+every text the parser handles comes back with source "hand" and the same tree (W-07: a compile with both
+LLMs disabled must go through the fallback parser, not drop the rule).
+
 Compares the compiled condition with the expected tree (exact JSON); entries whose expected tree uses an
 unknown.* fact or is null are checked for outcome only (any unknown name is equally "missing").
 """
@@ -31,6 +35,11 @@ def check(item, res):
     return norm(res["when"]) == norm(item["when"])
 
 
+async def run_offline_compile():
+    os.environ["RULES_LLM"] = "off"
+    return await asyncio.gather(*(compiler._compile_text(i["text"], time.monotonic() + 8) for i in CORPUS))
+
+
 async def run_llm():
     t0 = time.time()
     res = await asyncio.gather(*(compiler._compile_text(i["text"], time.monotonic() + 8) for i in CORPUS))
@@ -50,6 +59,16 @@ def main():
             print("MISS:", i["text"][:100])
             print("   got:", norm(r["when"]) if r else None)
     print("corpus: %d/%d %s (%.1fs)" % (ok, len(CORPUS), "llm" if "--llm" in sys.argv else "fallback", dt))
+    if "--llm" not in sys.argv:
+        bad = 0
+        for i, r, c in zip(CORPUS, res, asyncio.run(run_offline_compile())):
+            if r is None:
+                continue
+            if c is None or c.get("source") != "hand" or norm(c["when"]) != norm(r["when"]):
+                bad += 1
+                print("OFFLINE COMPILE MISMATCH:", i["text"][:100])
+        print("compile with RULES_LLM=off goes through the fallback parser: %s" % ("OK" if bad == 0 else "FAIL (%d)" % bad))
+        sys.exit(1 if bad else 0)
 
 
 if __name__ == "__main__":

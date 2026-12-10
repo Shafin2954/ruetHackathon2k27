@@ -6,7 +6,7 @@ Strategy (deterministic and bounded in time):
   2. The condition is compiled by an LLM (OpenAI gpt-5.4-mini, reasoning off, JSON output; raced with Gemini
      flash-lite when slow/failing) with the keyword table in the prompt, then validated strictly (shape, ops,
      value types). Cached by exact text. (The Gemini key turned out to be free tier: 20 requests/day/model.)
-  3. If the LLM fails/times out/returns invalid JSON, the hand-written parser (app/handparser.py) is tried.
+  3. If the LLM fails/times out/returns invalid JSON, the hand-written parser (app/fallback_parser.py) is tried.
   4. If both fail the rule gets a condition that never matches (logged). We never answer 422 for a partial
      failure: the expected answer is always the ACK (RL §1.8), so ACK + best effort scores more.
 All rules of a ruleset compile in parallel; total budget COMPILE_BUDGET_S (< 8 s request limit).
