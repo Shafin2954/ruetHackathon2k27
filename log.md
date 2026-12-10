@@ -6,12 +6,12 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 ## Current status
 - **Phase:** core done; rules: OpenAI gpt-5.4-mini -> Gemini flash-lite hedge -> hand-written fallback parser (now 276/276 on all corpora with no LLM); invented-keyword guard
 - **Live URL:** https://night-watch-sh54.onrender.com  (Render Free, Singapore, service `night-watch-sh54`, auto-deploy from `main`)
-- **Last replay (local, 19:40, both `RULES_LLM=off` and LLM on):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all
+- **Last replay (local, 19:48, both `RULES_LLM=off` and LLM on):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all
 - **Last replay (live, 19:26, 22b8536):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all; max latency 2.5 s (first compile)
-- **Rule corpora (403 texts, 6 files):** compile path with LLM off `400/403` (3 undefined concepts -> None, allowed by W-17); guard flags `0/402` expected trees; LLM path with guards: hard `34/34`, B's blind C + holdout `93/93`, all others `304/304`; B's features `30/30`, engine facts night `65/65`; compile guard/policy `12/12`
+- **Rule corpora (405 texts, 6 files):** compile path with LLM off `405/405`; guard flags `0` expected trees; LLM path with guards: hard `34/34`, B's blind C + holdout `93/93`; B's features `30/30`, engine facts night `65/65`, engine B-6 checks OK; compile guard/policy OK
 - **Working:** everything in PS §5-§10 + rule compile with three layers
 - **Broken / missing:** nothing known
-- **Work for worker B:** `logs/tasks-for-worker-b.md` (blind corpus C, feature edge cases, engine-level facts test); B reports bugs in `logs/worker-b-rules.md` under "Bugs for worker A"
+- **Work for worker B:** `logs/tasks-for-worker-b.md` (now B-8: second blind set on today's changes); B reports bugs in `logs/worker-b-rules.md` under "Bugs for worker A"
 - **Next 3 steps:** 1) live replay of this deploy 2) fix whatever B/QA/watcher report 3) feature freeze 21:30, final live replay, FINAL status
 - **Blockers / questions for team lead:** (a) external uptime pinger on `/health` every 5 min (guide given in chat): please confirm it is set (the service now also pings itself every 3 min, see 19:50 entry, but an external monitor is the real guarantee); (b) optional (W-09): Render -> `night-watch-sh54` -> Settings -> Build Filters -> Ignored paths `*.md`, `logs/**`, `docs/**`, `tests/**`, `tools/**`
 <!-- STATUS:END -->
@@ -248,3 +248,19 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** team lead: please still confirm the external monitor (status block).
 - **Watcher items:** none.
 - **Next:** live replay on this deploy.
+
+### [19:55 BST] BUG-H1, a 5dba87d regression found by a differential check, README R-1..R-4
+- **Goal:** B's BUG-H1 (W-17's "None for the whole rule" loses branches: "it is not the case that the merchant's rating is less than 2" must be always TRUE, "either the payee's risk score is 80 or more or the amount is 100000 Taka or more" must keep the amount branch) and B's README read-through R-1..R-5.
+- **Changes:**
+  - `app/fallback_parser.py` `_tight()`: when the subject is an owner noun (merchant, payee, device, card, agent, customer) followed DIRECTLY by at most 3 attribute words with no keyword-table cue word ("merchant's rating", "device trust level", "payee's risk score"), the leaf is `unknown.<owner>_<attribute>` (always missing, RL §1.6 item 5), so `not` and `any` work. Anything else that is not just the noun still fails the whole rule (W-17). Comparator words ("or more", "less than", "something other than", "does not equal") and an event-kind suffix ("for this login attempt", "in this card payment", "for this cash-out") are filler.
+  - Payee subjects that are not bank/name/account go through the same rule (was: always fail).
+  - "the customer is not equal to / is something other than X" -> `event.customer.id neq` (was `unknown.*` in every version).
+  - `README.md`: "Rules" rewritten for the real compile order (parser first; OpenAI alone 4.5 s when the parser read the text, Gemini raced in only when it did not), the guards, and "cached within the process" (R-1, R-2, R-3); "stored (including 422s)" dropped (R-3); combination says duplicates removed and NONE dropped (R-4); hosting says the external monitor is set by the team lead plus the self-ping.
+  - `logs/tasks-for-worker-b.md`: B-8 (second blind set on today's changes).
+- **Decisions:** a differential check (`scratchpad diff_fields.py`: 56 field subjects x 5 operators = 280 rules, current parser vs 20db495) found that 5dba87d had broken "the card used is something other than "C-1"" (None) and "the device used for this login" (None); and that my first BUG-H1 version turned "the device used during this login attempt" into `unknown.device_attempt`. Hence the "attribute right after the owner noun" condition. After the fix the only differences from 20db495 are the two customer-neq improvements. R-5 (the 19:40 entry's "no false positives" covered only the 4 corpora of that moment): correct, the 19:46 entry's 402-tree check is the one to quote.
+- **Spec refs:** RL §1.4 (not over a missing leaf is true), §1.6 item 5, §1.7 (neq phrases are only "is not equal to" / "is something other than").
+- **Tests:** `tests/test_rules_corpus.py` -> `b 86/86`, `c 46/46`, `hard 36/36`, `holdout 47/47`, `wide 171/171`, `rules_corpus.json 19/19`, `corpus: 405/405 fallback`, `compile path with RULES_LLM=off: 405/405`, never worse OK, guard OK. `tests/test_core_compile_guard.py` -> OK. `tests/test_rules_features.py` -> `30/30`. `tests/test_rules_engine.py` -> `65/65`, B-6 checks OK. Local replay (19:48) on `RULES_LLM=off` and LLM servers: Night 0 `40/40`, CORE-ISO `77/77`, CORE-LEDGER `116/116`, CORE-ORDER `85/85`, CORE-RUSH `190/190`, duplicates identical on all.
+- **Deploy:** this push auto-deploys; live replay in the next entry.
+- **Problems / open questions:** none.
+- **Watcher items:** W-17 edge case (BUG-H1) addressed; W-13: B's next blind set (B-8) keeps the overfitting check going.
+- **Next:** live replay of this deploy; B-8 results; feature freeze 21:30.

@@ -43,22 +43,34 @@ Key design points (details and spec references in [`log.md`](log.md)):
   Only rule compilation awaits (network call), and it runs inside the night's single drain loop, so later seqs wait behind it.
 - **Ordering.** Each request waits on its own future until its seq has been processed. A missing seq is "noticed" when a later
   seq arrives; after `config.gap_timeout_ms` it is given up and the night goes on. A late copy then gets `409 STALE_SEQ`.
-- **Idempotency.** The first response of every seq is stored (including 422s) with a fingerprint of the payload (all fields
+- **Idempotency.** The first response of every seq is stored with a fingerprint of the payload (all fields
   except `received_at`). Same payload → the stored response; different payload → `409 PAYLOAD_MISMATCH`. A duplicate of an
   event still waiting or being processed waits for the same answer. 400s are never stored and never take a seq's turn.
 - **Ledger.** Available balance = opening + credits − approved debits − open holds. HOLD reserves, DECLINE does nothing,
   APPROVE debits (and credits the receiving account of an INTERNAL transfer). Analyst verdicts release (FRAUD) or capture
   (LEGIT) an open hold; a FRAUD verdict on a transfer marks its payee as `counterparty.confirmed_fraud` for the rest of the night.
-- **Rules.** Outcome words are fixed by the desk's conventions, so decision/reason/freeze/stop are read with regexes. The
-  condition goes through three layers: (1) an LLM (OpenAI gpt-5.4-mini, Gemini flash-lite raced in after 2.5 s or on error)
-  with the keyword table in the prompt, output validated strictly (shape, operators, value types); if it uses a keyword name
-  that is not in the table, the hand parser's tree is used instead; (2) the hand-written parser (`app/fallback_parser.py`),
-  which never guesses: it returns a tree only if it understood the whole text; (3) a condition that never matches. We never
-  answer 422 (RL §1.8: the expected answer is always the ACK). Results are cached by exact text, so the same night always gets
-  the same trees. Compilation of a SESSION_START / RULES_UPDATE starts the moment it arrives, before its seq's turn, to stay
-  far below the 8 s limit.
+- **Rules.** Outcome words are fixed by the desk's conventions ("decline it as ...", "freeze the account", "keep checking the
+  rest"), so decision/reason/freeze/stop are read with regexes. The condition (`app/compiler.py`, `_compile_text`):
+  1. The hand-written parser (`app/fallback_parser.py`) runs first (microseconds). It never guesses: it returns a tree only
+     if it understood the whole text. An undefined concept said as owner + attribute ("the merchant's rating", "the device
+     trust level") becomes an always-missing `unknown.*` leaf; any other subject it cannot place makes it give up (None).
+  2. An LLM (OpenAI gpt-5.4-mini, no reasoning, `seed` fixed; keyword table in the prompt), output validated strictly (shape,
+     operators, value types). If the parser had a tree, OpenAI runs alone for at most 4.5 s and the parser's tree is used on
+     error or timeout. If the parser had none, Gemini flash-lite is raced in after 2.5 s or on an OpenAI error.
+  3. Deterministic guards on the LLM tree: (a) a keyword name that is not in the table; (b) the window / include-current
+     check (W-15): every windowed `f.*` keyword needs its own "N minutes" in the text, and the "counting this one" /
+     "not counting this one" wording assigned to that window must match the keyword (silence only fails the two keywords
+     that have a non-counting twin, `f.out_sum_30m_inc` and `f.senders_to_cp_60m`). An LLM that "snaps" an undefined 20-minute
+     window to the 30-minute keyword is caught here. On a failed guard the parser's tree is used if it passes the same check;
+     otherwise the offending leaves are renamed `unknown.*` (always missing, RL §1.6 item 5).
+  4. Nothing usable: a condition that never matches. We never answer 422 (RL §1.8: the expected answer is always the ACK).
+
+  Results are cached by exact text within the process, so one night always gets the same trees (after a restart the LLM is
+  asked again; the guards and pinned prompt lines keep the known ambiguous phrasings stable). Compilation of a
+  SESSION_START / RULES_UPDATE starts the moment it arrives, before its seq's turn, to stay far below the 8 s limit.
 - **Multi-rule combination** (not stated explicitly in the pack): strictest decision wins (DECLINE > HOLD > APPROVE),
-  reason codes of matched rules in evaluation order. One function: `evaluator.combine()`.
+  reason codes of the matched rules in evaluation order with duplicates removed and `NONE` dropped (`["NONE"]` if nothing is
+  left); no match gives the ruleset default. One function: `evaluator.combine()`.
 
 ## Run locally
 
@@ -91,7 +103,9 @@ On Windows use `127.0.0.1`, not `localhost` (each `localhost` request waits 2 s 
 Render web service `night-watch-sh54` (free plan, Singapore), auto-deploy from `main`:
 build `pip install -r requirements.txt`, start `uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --timeout-keep-alive 75`.
 Env vars (set in the Render dashboard, never in git): `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PYTHON_VERSION=3.12.10`.
-An external monitor pings `/health` every 5 minutes so the free instance never idles out.
+Render Free stops an instance after 15 minutes without inbound traffic, so `/health` is pinged from outside every 5 minutes
+(external uptime monitor, set up by the team lead), and the service also requests its own public `/health` every 3 minutes
+(`_self_ping` in `app/main.py`, using `RENDER_EXTERNAL_URL`; it keeps a running instance awake but cannot wake a stopped one).
 
 ## AI assistants used
 - **Claude Code (Anthropic, Claude Opus 5.5)**: worker A agent (core server: HTTP, validation, ordering, idempotency, ledger,

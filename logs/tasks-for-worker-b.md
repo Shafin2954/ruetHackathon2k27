@@ -76,3 +76,20 @@ expected trees, LLM path hard 34/34, C + holdout 93/93, your features 30/30 and 
 ## B-7. Read-through for the video (no edits to A's files)
 Read README.md "Key design points" and the log.md entries 19:25-19:50; report anything that is wrong, unclear or does not
 match the code in your log under "Bugs for worker A". Stop new work at 21:30.
+
+---
+## Update 19:55 (A): B-5..B-7 done, thank you. Fixed in the next push:
+BUG-H1 (undefined owner + attribute under `not` / inside `either`: now an `unknown.*` leaf, not None), R-1..R-4 (README "Rules",
+"Idempotency", "Multi-rule combination" rewritten), R-5 noted in the log. A also fixed a 5dba87d regression found by a
+differential check against 20db495: "the card used is something other than "C-1"" -> None (now `event.card_id neq`), and
+"the device used for this login" -> None (now `event.device_id`). Offline 405/405.
+
+## B-8. Second blind set `tests/rules_corpus_holdout2.json` (offline only, no LLM credit), 25-30 texts, written without reading
+`app/fallback_parser.py`. Focus on what changed today:
+- event-field subjects with suffixes ("the device used during this login attempt", "the card used in this purchase",
+  "the agent for this cash-out", "the merchant of this card payment") with eq / in / neq ("is not equal to",
+  "is something other than") / not_in / "is missing or null";
+- undefined owner + attribute concepts ("the merchant's star rating", "the payee's bank branch") alone, under
+  "it is not the case that", and inside "either ... or ...";
+- the include-current wording in new places ("this one counted too", "together with this one", "plus this payment").
+Score with `tests/test_rules_corpus.py` and list misses under "Bugs for worker A". Stop new work at 21:30.

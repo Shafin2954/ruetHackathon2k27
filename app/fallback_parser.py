@@ -105,18 +105,31 @@ def _window(s):
 
 FILLER = (r"\b(?:the|this|that|a|an|of|for|on|in|at|by|is|was|are|were|be|been|used|its|it|event|event's|payment|"
           r"payment's|transfer|transfer's|cash-?outs?|cash|customer's|customer|account's|current|one|id|identifier|number|"
-          r"code|who|which|paid|made|out|with|to|from|own|account|mfs)\b")
+          r"code|who|which|paid|made|out|with|to|from|own|account|mfs|"
+          r"or|less|than|more|greater|fewer|least|most|equal|equals|exactly|over|under|above|below|not|no|does|something|"
+          r"other)\b")
 
 
 def _tight(s, core, fact):
-    """A generic event field only if the subject is just that noun plus filler words ("the card used", "the merchant"):
-    "the merchant's rating" or "the device trust level" are concepts the table does not define."""
-    rest = re.sub(core, " ", s)
+    """A generic event field only if the subject is just that noun plus filler words ("the card used", "the merchant").
+    "The merchant's rating" / "the device trust level" (owner noun + a short attribute with no table word) is a concept
+    the table does not define: an always-missing unknown.* leaf, so it still works under "not" and inside "either ... or"
+    (BUG-H1). Anything else that is not just the noun fails the whole rule (W-17), and the LLM decides."""
+    rest = re.sub(r"\b(?:for|in|on|during|of|with|at) (?:this|the current|the) (?:card payment|bill payment|"
+                  r"log-?in(?: attempt)?|transaction|purchase|withdrawal|(?:mfs )?cash-?out|transfer|payment|event|one)\b", " ", s)
+    rest = re.sub(core, " ", rest)
     rest = re.sub(r"⟦q\d+⟧|-?\d+", " ", rest)
     rest = re.sub(FILLER, " ", rest)
-    if re.sub(r"[^a-z]+", " ", rest).strip():
-        raise Fail("not just %s: %r" % (fact, s))
-    return fact
+    words = re.findall(r"[a-z]+", rest)
+    if not words and fact:
+        return fact
+    # an undefined attribute is said right after its owner noun: "merchant's rating", "device trust level"
+    m = re.search(core, s)
+    if words and len(words) <= 3 and not re.search(CUE_WORDS, " ".join(words)) and m \
+            and re.match(r"\s+" + r"\s+".join(words) + r"\b", s[m.end():]):
+        owner = re.findall(r"[a-z]+", m.group(0).replace("'s", ""))
+        return "unknown." + "_".join(owner + words)
+    raise Fail("not just %s: %r" % (fact or "a table field", s))
 
 
 CUE_WORDS = (r"\b(?:transfers?|cash-?outs?|cards?|bills?|log(?:in|ins|ged)?|devices?|sim|password|payees?|memo|amount|"
@@ -269,10 +282,11 @@ def _fact(s):
             return "event.counterparty.name"
         if "account" in s:
             return _tight(s, r"\bpayee(?:'s)?(?: account)?\b|\baccount\b", "event.counterparty.account_id")
-        raise Fail("payee concept not in the table: %r" % s)
+        return _tight(s, r"\bpayee(?:'s)?\b", None)
     if re.search(r"login (?:worked|succeeded|was successful)|whether the login", s):
         return "event.success"
-    if re.fullmatch(r"(?:the |this )?customer(?:'s)?(?: is)?", s.strip()):
+    if re.fullmatch(r"(?:the |this )?customer(?:'s)?(?: is| is not equal to| is something other than| does not equal)?",
+                    s.strip()):
         return "event.customer.id"
     if re.search(r"\bverdict\b", s):
         return "event.ref_seq" if re.search(r"\bseq\b|which event|earlier event", s) else "event.verdict"
