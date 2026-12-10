@@ -21,6 +21,7 @@ import time
 import httpx
 
 from .keywords import ALL_KEYWORDS, FEATURES
+from .phrases import INC_RE, NEG_RE
 from .prompt import SYSTEM_PROMPT
 
 log = logging.getLogger("nightwatch.compiler")
@@ -290,79 +291,71 @@ def _bad_facts(c):
 
 
 # W-15: an LLM "snaps" a window the table does not define to the nearest real keyword (20-minute card count ->
-# f.card_30m). RL §1.6 item 5: an undefined window is a missing fact. So every windowed f.* leaf must have its
-# "W minutes" in the text, and the include-current wording next to it must match the keyword's inc flag.
-INC_RE = re.compile(
-    r"(?:count(?:ing|ed|s)?|includ(?:ing|ed|es|e)?|together with|as well as|plus|along with) (?:this|the current)\b"
-    r"|\b(?:this|the current) (?:one|transfer|payment|event|cash-?out|mfs cash-?out|card payment|bill payment|login)"
-    r"(?: is| also)? (?:included|counted|counts|too|as well|also counts)|\balso counts\b")
-NEG_RE = re.compile(
-    r"\b(?:not|without|never)\s+(?:\w+\s+)?(?:count\w*|includ\w*)|n't (?:count|includ)\w*|\bexclud\w*|\bexcept\b"
-    r"|\b(?:other than|apart from|leaving out|but not) (?:this|the current)\b")
+# f.card_30m). RL §1.6 item 5: an undefined window is a missing fact. So every windowed f.* leaf must have its own
+# "W minutes" in the text (strict), and the include-current wording must not CLEARLY contradict the keyword's inc flag
+# (W-21: silence or an unclear assignment trusts the tree; a false reject turns a correct rule into never-match).
+_KINDS_PAREN = re.compile(r"\((?=[^()]*\b(?:transfers?|cash-?outs?|card payments?|bill payments?)\b)[^()]*\)")
+_CLAUSE_CUT = re.compile(
+    r"[;:]|\.(?:\s|$)|,\s*(?:and|or|but)\b|\b(?:and|or),"
+    r"|(?<!\d)(?<!missing)\s(?:and|or)\s(?!more\b|less\b|null\b|later\b|earlier\b)")
 
 
-def _inc_said(ctx):
-    """True / False if the context says the current event counts / does not count; None if it says nothing."""
-    if NEG_RE.search(ctx):
-        return False
-    if INC_RE.search(ctx):
-        return True
-    return None
+def _clean(text):
+    """Lower case, quoted values blanked, the desk's outgoing-kinds list "(transfers, MFS cash-outs, card payments or
+    bill payments)" blanked (its "or" is not a connector); other parentheses keep their text ("(counting this payment)")."""
+    t = text.lower().replace("’", "'")
+    t = re.sub(r'"[^"]*"', lambda m: '"' + "x" * (len(m.group(0)) - 2) + '"', t)
+    t = _KINDS_PAREN.sub(lambda m: " " * len(m.group(0)), t)
+    return t.replace("(", " ").replace(")", " ")
 
 
 def _phrases_by_window(t):
-    """Every "N minutes" mention and, for each, what the include-current phrases assigned to it say.
-    Each counting / not-counting phrase belongs to the NEAREST window mention (ties go to the window before it), so
-    "If, counting this one, ... in the 90 minutes before" and "... in the 90 minutes before this event, counting this one,
-    is 3 or more, and ... in the 10 minutes before this one" are both read right."""
+    """Every "N minutes" mention, and what the include-current wording assigned to it says (True / False / None).
+    A phrase belongs to the nearest window mention IN ITS OWN CLAUSE ("..., and, counting this payment, the sum ... in
+    the 30 minutes ..." belongs to the 30); a phrase in a clause without a window belongs to the only window of its
+    sentence, if there is exactly one; otherwise it is ignored. A window with both kinds of phrase counts as unclear."""
     wins = [(m.start(), m.end(), int(m.group(1))) for m in re.finditer(r"\b(\d+) minutes?\b", t)]
+    cuts = [0] + [m.start() for m in _CLAUSE_CUT.finditer(t)] + [len(t)]
+    sent_cuts = [0] + [m.start() for m in re.finditer(r"\.(?:\s|$)", t)] + [len(t)]
+
+    def span_of(pos, bounds):
+        for a, b in zip(bounds, bounds[1:]):
+            if a <= pos < b:
+                return a, b
+        return bounds[-2], bounds[-1]
+
     negs = [(m.start(), m.end(), False) for m in NEG_RE.finditer(t)]
     phrases = list(negs)
     for m in INC_RE.finditer(t):
         if not any(a <= m.start() < b + 2 for a, b, _ in negs):     # "not counting this one" is a negation only
             phrases.append((m.start(), m.end(), True))
-    said = {}
+    votes = {}
     for a, b, val in phrases:
-        best = None
-        for i, (ws, we, _) in enumerate(wins):
-            d = (a - we) if a >= we else (ws - b) + 0.5
-            if best is None or d < best[0]:
-                best = (d, i)
-        if best is not None:
-            said[best[1]] = val if best[1] not in said else (said[best[1]] and val)   # a negation wins
+        ca, cb = span_of(a, cuts)
+        near = [(i, w) for i, w in enumerate(wins) if ca <= w[0] < cb]
+        if not near:
+            sa, sb = span_of(a, sent_cuts)
+            near = [(i, w) for i, w in enumerate(wins) if sa <= w[0] < sb]
+            if len(near) != 1:
+                continue
+        best = min(near, key=lambda iw: ((a - iw[1][1]) if a >= iw[1][1] else (iw[1][0] - b) + 0.5))
+        votes.setdefault(best[0], set()).add(val)
+    said = {i: (v.pop() if len(v) == 1 else None) for i, v in votes.items()}
     return wins, said
 
 
 def _window_mismatch(text, c):
-    """Windowed f.* leaves whose window or include-current flag does not match the text."""
-    t = re.sub(r"\([^)]*\)", " ", text.lower().replace("’", "'"))      # the outgoing-kinds list
-    t = re.sub(r"\s+", " ", t)
-    wins, said = _phrases_by_window(t)
+    """Windowed f.* leaves whose window is not in the text, or whose include-current flag the text clearly contradicts."""
+    wins, said = _phrases_by_window(_clean(text))
     bad = set()
     for f in _leaf_facts(c):
         spec = FEATURES.get(f)
         if not spec or not spec["window"]:
             continue
-        if not any(n == spec["window"] and _inc_ok(f, spec, said.get(i)) for i, (_, _, n) in enumerate(wins)):
+        same = [i for i, (_, _, n) in enumerate(wins) if n == spec["window"]]
+        if not same or all(said.get(i) is not None and said[i] != spec["inc"] for i in same):
             bad.add(f)
     return bad
-
-
-def _sig(spec):
-    return (spec["types"], spec["key"], spec["agg"], spec["window"])
-
-
-# keywords that count the current event AND have a twin with the same window that does not (out_sum_30m_inc,
-# senders_to_cp_60m): only these need "counting this one" said; an include-only keyword (agents_90m, card_max_120m,
-# cp_senders_30m, senders_15m) is the only keyword that fits even when the text says nothing about it.
-_HAS_EXCL_TWIN = {f for f, sp in FEATURES.items()
-                  if sp["inc"] and any(_sig(o) == _sig(sp) and not o["inc"] for o in FEATURES.values())}
-
-
-def _inc_ok(f, spec, said):
-    if said is None:                                 # the text says nothing about the current event
-        return not spec["inc"] or f not in _HAS_EXCL_TWIN
-    return said == spec["inc"]
 
 
 def _leaf_facts(c):

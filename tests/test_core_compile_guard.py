@@ -38,13 +38,32 @@ def guard_tests():
         ("If the total of outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 "
          "minutes before this one, not counting this one, is 5000 or more, hold it as mule activity and keep checking "
          "the rest.", "f.out_sum_30m_inc", "f.out_sum_30m"),
-        ("If the number of different accounts that sent transfers to this payee in the 60 minutes before this one is "
-         "3 or more, hold it as mule activity and keep checking the rest.", "f.senders_to_cp_60m", "f.payers_60m"),
+        ("If, counting this payment, the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments "
+         "or bill payments) in the 30 minutes before this one is 60000 Taka or more, and, not counting this payment, the "
+         "number of outgoing payments in the 10 minutes before this one is 2 or more, hold it as mule activity and keep "
+         "checking the rest.", "f.out_sum_30m", None),
     ]
     for text, llm_fact, want in snaps:
         caught = C._window_mismatch(text, {"fact": llm_fact, "op": "gte", "value": 3}) == {llm_fact}
         hand = (C._hand(text) or {}).get("when", {}).get("fact")
-        check("guard: catches LLM %s; parser gives %s" % (llm_fact, want), caught and hand == want, (caught, hand))
+        check("guard: catches LLM %s; parser gives %s" % (llm_fact, want), caught and (want is None or hand == want),
+              (caught, hand))
+    # W-21: flag only on a clear contradiction. Silence trusts the tree, even for a keyword with a non-counting twin
+    # (a regex that misses a new synonym must not turn a correct LLM tree into never-match).
+    trusted = [
+        ("If the number of different accounts that sent transfers to this payee in the 60 minutes before this one is "
+         "3 or more, hold it as mule activity and keep checking the rest.", "f.senders_to_cp_60m"),
+        ("If the number of outgoing payments (transfers, MFS cash-outs, card payments or bill payments) from this account "
+         "in the 10 minutes before this one is 2 or more, and, counting this payment, the sum of this account's outgoing "
+         "payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one is 60000 "
+         "Taka or more, hold it as an account takeover and keep checking the rest.", "f.out_sum_30m_inc"),
+        ("If the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the "
+         "30 minutes before this one (counting this payment) is 60000 Taka or more, hold it as an account takeover and "
+         "keep checking the rest.", "f.out_sum_30m_inc"),
+    ]
+    for text, llm_fact in trusted:
+        flagged = C._window_mismatch(text, {"fact": llm_fact, "op": "gte", "value": 3})
+        check("guard (W-21): trusts %s: %s" % (llm_fact, text[:60]), not flagged, flagged)
 
 
 GOOD = "If the amount is 5000 Taka or more, hold it as mule activity and keep checking the rest."

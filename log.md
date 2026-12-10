@@ -6,9 +6,9 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 ## Current status
 - **Phase:** core done; rules: OpenAI gpt-5.4-mini -> Gemini flash-lite hedge -> hand-written fallback parser (now 276/276 on all corpora with no LLM); invented-keyword guard
 - **Live URL:** https://night-watch-sh54.onrender.com  (Render Free, Singapore, service `night-watch-sh54`, auto-deploy from `main`)
-- **Last replay (local, 19:48, both `RULES_LLM=off` and LLM on):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all
+- **Last replay (local, 19:53, both `RULES_LLM=off` and LLM on):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all
 - **Last replay (live, 19:26, 22b8536):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all; max latency 2.5 s (first compile)
-- **Rule corpora (405 texts, 6 files):** compile path with LLM off `405/405`; guard flags `0` expected trees; LLM path with guards: hard `34/34`, B's blind C + holdout `93/93`; B's features `30/30`, engine facts night `65/65`, engine B-6 checks OK; compile guard/policy OK
+- **Rule corpora (458 texts, 8 files):** compile path with LLM off `458/458`; guard flags `0/457` expected trees; LLM path with guards: hard + D + E `89/89`, C + holdout `93/93`; B's features `30/30`, engine facts `65/65`, engine B-6 OK; compile guard/policy `15/15`
 - **Working:** everything in PS §5-§10 + rule compile with three layers
 - **Broken / missing:** nothing known
 - **Work for worker B:** `logs/tasks-for-worker-b.md` (now B-8: second blind set on today's changes); B reports bugs in `logs/worker-b-rules.md` under "Bugs for worker A"
@@ -264,3 +264,18 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** none.
 - **Watcher items:** W-17 edge case (BUG-H1) addressed; W-13: B's next blind set (B-8) keeps the overfitting check going.
 - **Next:** live replay of this deploy; B-8 results; feature freeze 21:30.
+
+### [19:58 BST] W-21 / BUG-I1..I3: one shared include-current wording table, clause-scoped guard that flags only clear contradictions
+- **Goal:** W-21 (BLOCKER): the W-15 guard still rejected correct trees in B's corpus D ("…, and, counting this payment, the sum … in the 30 minutes" was assigned to the previous clause's 10-minute window; "(counting this payment)" was dropped with all parentheses). BUG-I2/I3: the parser did not know "without this payment", "as well as this one", "this one counting too", "and this transfer also counts", "except this one", "but not this transfer".
+- **Changes:**
+  - New `app/phrases.py`: `INC_RE`, `NEG_RE` (the wording that says the current event counts / does not count), `PHRASE_RE` (the whole phrase, for gluing) and `said(text)` -> True / False / None. Both the parser and the guard import it, so they cannot disagree (B's suggestion).
+  - `app/compiler.py` guard: `_clean()` blanks quoted values and ONLY the desk's outgoing-kinds list "(transfers, MFS cash-outs, card payments or bill payments)"; other parentheses keep their text. `_phrases_by_window()` cuts the text into clauses (`;`, `:`, sentence end, ", and", ", or", "and,", bare and/or except in "3 or more", "missing or null"); each phrase belongs to the nearest window IN ITS CLAUSE; a phrase in a clause without a window belongs to the sentence's only window, else it is ignored; a window with both kinds of phrase is unclear. `_window_mismatch()`: the window check stays strict (the keyword's "W minutes" must be in the text); the include check flags a leaf only if EVERY mention of its window has a clear contradicting phrase. Silence trusts the tree, also for the two keywords with a non-counting twin (W-21: a false reject turns a correct rule into never-match; the LLM reads synonyms better than our regexes). Removed `_inc_said`, `_HAS_EXCL_TWIN`, `_inc_ok`.
+  - `app/fallback_parser.py`: `_fact` uses `said()`; `_protect` glues every `PHRASE_RE` form and drops a leading ", and" ("…, and this transfer also counts" stays in its leaf).
+  - `tests/test_core_compile_guard.py`: the silence-on-twin case moved from "caught" to "trusted (W-21)"; added M3 (phrase between two windows), P6 (phrase in parentheses) as trusted and a two-window contradiction as caught.
+- **Decisions:** W-21's principle accepted: the snap the include check prevents is rare (the prompt pins include-current), while a false reject silently kills a correct rule for the whole night. The window check (the common snap) stays strict.
+- **Spec refs:** RL §1.6 items 1, 4, 5; RL §1.7; RL §2 (inc flags).
+- **Tests:** `tests/test_rules_corpus.py` -> `rules_corpus.json 19/19`, `b 86/86`, `c 46/46`, `d 33/33`, `e 20/20`, `hard 36/36`, `holdout 47/47`, `wide 171/171`, `corpus: 458/458 fallback`, `compile path with RULES_LLM=off: 458/458`, never worse OK, guard OK. `tests/test_core_compile_guard.py` -> `compile guard/policy: OK` (guard flags 0 of 457 expected trees). B's `features: 30/30`, `engine facts night: 65/65`, B-6 OK. LLM path with guards on hard + D + E: `89/89` (6 hand:repair: the LLM got an include/exclude wrong, the guard caught it, the parser's tree was used). Local replay (19:53) on `RULES_LLM=off` and LLM servers: Night 0 `40/40`, CORE-ISO `77/77`, CORE-LEDGER `116/116`, CORE-ORDER `85/85`, CORE-RUSH `190/190`, duplicates identical on all.
+- **Deploy:** this push auto-deploys; live replay once the deploys settle (watcher's a001089 note: a deploy swap wipes an open night, so never replay across a deploy; after 21:58 there are none).
+- **Problems / open questions:** none.
+- **Watcher items:** W-21 addressed; W-19, W-20 verified by the watcher.
+- **Next:** live replay; B's next blind set (B-8); feature freeze 21:30.

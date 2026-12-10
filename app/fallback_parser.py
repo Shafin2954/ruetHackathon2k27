@@ -11,6 +11,7 @@ worse than "the rule never matches". Pipeline:
 import re
 
 from .compiler import extract_outcome
+from .phrases import PHRASE_RE, said
 
 KIND_WORDS = r"(?:transfers?|mfs cash-?outs?|card payments?|bill payments?|logins?|log-ins?)"
 REASON_RE = (r"(?:as (?:an? )?)?(?:account takeover|mule activity|social engineering scam|card testing|dormant reactivation)"
@@ -142,10 +143,7 @@ def _fact(s):
     s = re.sub(r"\bdistinct\b", "different", s)
     s = re.sub(r"\bcash outs?\b|\bcash withdrawals?\b", "cash-outs", s)
     w = _window(s)
-    inc = bool(re.search(r"(?:including|counting|also counts?|together with|as well as|plus) (?:this|the current)|"
-                         r"(?:this|the current) (?:one|transfer|payment|event|card payment|cash-?out|mfs cash-?out|bill payment)"
-                         r" (?:is )?(?:included|counted|too|as well)", s)) and \
-        not re.search(r"(?:not|without) (?:including|counting)|excluding|leaving out|apart from|other than (?:this|the current)", s)
+    inc = said(s) is True                       # same wording table as the compile guard (app/phrases.py)
     out_kinds = "outgoing payment" in s
     if re.search(r"\bsim\b", s) and re.search(r"swap|replac", s):
         return "f.mins_since_sim_swap"
@@ -574,15 +572,10 @@ def _protect(t):
     kind = r"(?:an? )?(?:transfers?|logins?|log-ins?|logged in|made transfers|mfs cash-?outs?|cash-?outs?|card payments?|bill payments?)"
     t = re.sub(r"\b(" + kind + r")\s+(and|or)\s+(" + kind + r")\b", r"\1 ~\2~ \3", t)
     t = re.sub(r",?\s*\b(?:on|by|according to) a (?:calendar|clock) in dhaka\b,?", " in dhaka ", t)
-    t = re.sub(r",?\s*\b((?:(?:not|without) )?(?:including|counting|also counting|together with) (?:this|the current) "
-               r"(?:one|transfer|payment|event|card payment|cash-?out|mfs cash-?out|bill payment)|"
-               r"(?:excluding|leaving out|apart from|other than) (?:this|the current) (?:one|transfer|payment|event|card payment|cash-?out|mfs cash-?out|bill payment))\b,?",
-               r" \1 ", t)
+    t = PHRASE_RE.sub(r" \1 ", t)               # "counting this payment", "but not this transfer", ... (app/phrases.py)
     t = re.sub(r"\b(city|district|town|place|area) (or|and) (city|district|town|place|area)\b", r"\1 ~\2~ \3", t)
     t = re.sub(r",\s*((?:in|during) the (?:last |past )?\d+ minutes before)", r" \1", t)
     t = re.sub(r",\s+(is|are|was|were|has been|have been|totals?|adds? up to|amounts? to|comes? to|reache[sd]) ", r" \1 ", t)
-    t = re.sub(r",?\s*\b((?:with )?(?:this|the current) (?:one|transfer|payment|event|card payment|cash-?out|mfs cash-?out|"
-               r"bill payment) (?:is )?(?:included|counted|too|as well))\b,?", r" \1 ", t)
     t = re.sub(r"(^|[,:;]\s*)((?:in|during) the (?:last |past )?\d+ minutes before this \w+),\s*", r"\1\2 ", t)
     t = re.sub(r"\b(contains any of these),\s*(ignoring case)", r"\1 \2", t)
     t = re.sub(r"\b(which is (?:never|always) true)", r"", t)
