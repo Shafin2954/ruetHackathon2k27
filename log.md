@@ -13,7 +13,7 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Broken / missing:** nothing known
 - **Work for worker B:** `logs/tasks-for-worker-b.md` (now B-8: second blind set on today's changes); B reports bugs in `logs/worker-b-rules.md` under "Bugs for worker A"
 - **Next 3 steps:** 1) fix whatever B (B-8 blind set) / QA / watcher report 2) feature freeze 21:30 3) final live replay, FINAL status by 21:50
-- **Blockers / questions for team lead:** (a) external uptime pinger on `/health` every 5 min (guide given in chat): please confirm it is set (the service now also pings itself every 3 min, see 19:50 entry, but an external monitor is the real guarantee); (b) optional (W-09): Render -> `night-watch-sh54` -> Settings -> Build Filters -> Ignored paths `*.md`, `logs/**`, `docs/**`, `tests/**`, `tools/**` (c) README "Team" section is still "_TBD by the team lead._": please give the member names
+- **Blockers / questions for team lead:** (a) external uptime pinger on `/health` every 5 min (guide given in chat): please confirm it is set (the service now also pings itself every 3 min, see 19:50 entry, but an external monitor is the real guarantee); (b) optional (W-09): Render -> `night-watch-sh54` -> Settings -> Build Filters -> Ignored paths `*.md`, `logs/**`, `docs/**`, `tests/**`, `tools/**` (c) README "Team": teammate 3's GitHub handle (line marked HANDLE PENDING)
 <!-- STATUS:END -->
 
 ---
@@ -376,3 +376,14 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** team lead: names for the README "Team" section.
 - **Watcher items:** W-24 complete.
 - **Next:** check-ins 20:53 / 21:17; FINAL by 21:50.
+
+### [20:36 BST] README Team section (held for the final push)
+- **Goal:** the team lead (via the watcher) wants GitHub handles in README "Team".
+- **Changes:** `README.md` "Team": the team lead (worker A and watcher sessions, deploy, submission) and teammate 2 (worker B and QA) by GitHub handle; one line marked HANDLE PENDING for teammate 3. Committed locally; goes out with the final push (watcher's request: no separate push).
+- **Decisions:** none.
+- **Spec refs:** none.
+- **Tests:** docs only.
+- **Deploy:** not deployed yet (final push).
+- **Problems / open questions:** teammate 3's handle (status block). **Timestamp correction:** the previous entry headed "20:40" was written at 20:35 (commit 4faf625).
+- **Watcher items:** none.
+- **Next:** fill teammate 3's handle when it arrives; FINAL by 21:50.

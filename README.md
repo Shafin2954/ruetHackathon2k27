@@ -125,7 +125,9 @@ Render Free stops an instance after 15 minutes without inbound traffic, so `/hea
   during development.
 
 ## Team
-_TBD by the team lead._
+- **@Shafin2954**: team lead (worker A and watcher sessions, deploy, submission)
+- **@Atef-ui**: teammate 2 (worker B and QA)
+- **Teammate 3:** HANDLE PENDING (team lead to confirm before the final push)
 
 ## Development log
 See [`log.md`](log.md) for the step-by-step engineering log, [`logs/`](logs) for worker B and QA,
