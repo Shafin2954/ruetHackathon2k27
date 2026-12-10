@@ -301,3 +301,19 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** **timestamp correction:** the headings of my entries "19:46", "19:50", "19:55", "19:58" and "20:00" were ahead of the clock; the real commit times (BST) are 19:40 (5dba87d), 19:42 (1549b3f), 19:49 (101d9ac), 19:53 (886dbb0), 19:54 (d855081). Content unchanged. From now on headings use `date`.
 - **Watcher items:** W-21 live-verified by this replay (B verified it offline in a630f8f).
 - **Next:** process B-8 / watcher items on the 20-40 min loop; feature freeze 21:30.
+
+### [19:58 BST] Robustness checks (watcher 19:57): parallel cold nights, LLMs unreachable, memory
+- **Goal:** the watcher's robustness list before the freeze: load with cold compiles, behaviour with both LLM APIs unreachable, memory over 48 h.
+- **Changes:** none to code; `log.md` only. Committed locally and pushed with the final status, to avoid another redeploy that wipes live nights (watcher a001089).
+- **Decisions:**
+  - **Memory:** nights idle for 6 h are dropped (`_gc` in `app/main.py`, run every 500 requests). That is far longer than any night, so a running night is never dropped. The compile cache holds only rule texts and trees (small). No change needed.
+  - **LLMs down at startup:** `compiler.warmup()` catches every error and uses 10 s timeouts, and it runs as a background task, so startup and `/health` never wait on it.
+  - **LLMs down during a night:** OpenAI is capped at 4.5 s when the parser has a tree, and the whole compile is capped at 6 s. A circuit breaker would cut the 4.4 s but adds risk this close to the freeze; the margin to 8 s is enough.
+- **Spec refs:** PS §5 (8 s per request), AGENTS.md hard rule 2.
+- **Tests:**
+  - Cold cache (fresh server, LLM on), Night 0 + 4 core nights replayed IN PARALLEL with `--dup`: `P-03 40/40 (1706ms)`, `CORE-ISO 77/77 (1159ms)`, `CORE-LEDGER 116/116 (1319ms)`, `CORE-ORDER 85/85 (1505ms)`, `CORE-RUSH 190/190 (880ms)`.
+  - LLM APIs blackholed (server started with `HTTPS_PROXY=http://10.255.255.1:9`, so every OpenAI / Gemini connection hangs): `P-03 40/40 (4359ms)`, `CORE-ISO 77/77 (4343ms)`, `CORE-LEDGER 116/116 (4347ms)`, `CORE-ORDER 85/85 (4323ms)`, `CORE-RUSH 190/190 (880ms)`, duplicates identical on all; log shows one "LLM warmup failed" warning and no traceback.
+- **Deploy:** not deployed (goes out with the final push).
+- **Problems / open questions:** none. Known limit (W-05): a Render restart loses open nights; mitigated by no pushes after 21:58 and the pingers.
+- **Watcher items:** watcher 19:57 items 1-3 answered.
+- **Next:** final live replay and FINAL status by 21:50.
