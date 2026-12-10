@@ -322,17 +322,86 @@ def test_engine_night_h():
     assert not fails, "\n".join(fails)
 
 
+# =============================================================== rule-combination edges (offline)
+R_HOLD_MULE = "If the amount is 1000 Taka or more, hold it for the analysts as mule activity and keep checking the rest."
+R_DECL_ATO = "If the amount is 1000 Taka or more, decline it as an account takeover and keep checking the rest."
+R_DECL_ATO_FRZ = ("If the amount is 1000 Taka or more, decline it as an account takeover, freeze the account, and keep "
+                  "checking the rest.")
+R_APPR_STOP = "If the amount is 1000 Taka or more, approve it with no fraud reason and don't check any further rules."
+R_UNREADABLE = "If the customer's risk score is more than 80, decline it as an account takeover and keep checking the rest."
+
+
+async def one_payment(rules, default=DEFAULT, cap=5, pre=()):
+    """Fresh night with `rules`, optional earlier payments `pre` (amounts), then one 3000 transfer; returns its body."""
+    n = Night("S-X", dict(CONFIG, hold_capacity_per_hour=cap,
+                          rules={"version": "X", "default": default, "rules": rules}))
+    st = ev(1, "22:30", "SESSION_START", config=n.config)
+    await n.process(st, Night.prepare(st))
+    seq = 2
+    for a in pre:
+        await n.process(transfer(seq, "23:0%d" % seq, "A-1", "C-1", a))
+        seq += 1
+    _, body = await n.process(transfer(seq, "23:30", "A-1", "C-1", 3000))
+    return body
+
+
+async def combo_checks():
+    fails = []
+
+    def want(name, body, decision, reasons, matched, actions=None):
+        got = (body["decision"], body["reason_codes"], body["matched_rules"], body["actions"])
+        w = (decision, reasons, matched, actions or [])
+        if got != w:
+            fails.append("%s: got %r, want %r" % (name, got, w))
+
+    # RL §1.2: equal priority -> id in ascending code-point order: "R-10" < "R-9" ('1' < '9')
+    b = await one_payment([rule("R-9", 10, R_HOLD_MULE), rule("R-10", 10, R_DECL_ATO)])
+    want("priority tie by code point", b, "DECLINE", ["ACCOUNT_TAKEOVER", "MULE_ACTIVITY"], ["R-10", "R-9"])
+    # PS §10.2 step 5 applies to a HOLD from the DEFAULT too; matched_rules stays []
+    b = await one_payment([], default={"decision": "HOLD", "reason": "MULE_ACTIVITY"}, cap=1, pre=(1000,))
+    want("default HOLD over capacity", b, "APPROVE", ["HOLD_CAPACITY_EXCEEDED"], [])
+    b = await one_payment([], default={"decision": "HOLD", "reason": "MULE_ACTIVITY"}, cap=1)
+    want("default HOLD within capacity", b, "HOLD", ["MULE_ACTIVITY"], [])
+    # PS §10.2 step 6: only a MATCHED decline rule with freeze freezes; a DECLINE default never does
+    b = await one_payment([], default={"decision": "DECLINE", "reason": "ACCOUNT_TAKEOVER"})
+    want("default DECLINE never freezes", b, "DECLINE", ["ACCOUNT_TAKEOVER"], [])
+    # "any matched DECLINE rule has freeze": the second of two decline rules freezes
+    b = await one_payment([rule("D1", 10, R_DECL_ATO), rule("D2", 20, R_DECL_ATO_FRZ)])
+    want("second decline rule freezes", b, "DECLINE", ["ACCOUNT_TAKEOVER"], ["D1", "D2"],
+         [{"type": "FREEZE", "account_id": "A-1"}])
+    # HOLD first, DECLINE+freeze later (both continue): strictest wins (W-02) -> DECLINE + FREEZE
+    b = await one_payment([rule("H", 10, R_HOLD_MULE), rule("D", 20, R_DECL_ATO_FRZ)])
+    want("hold then decline+freeze", b, "DECLINE", ["MULE_ACTIVITY", "ACCOUNT_TAKEOVER"], ["H", "D"],
+         [{"type": "FREEZE", "account_id": "A-1"}])
+    # an approve rule that stops: later rules are not evaluated (RL §1.2 stop)
+    b = await one_payment([rule("A", 10, R_APPR_STOP), rule("D", 20, R_DECL_ATO_FRZ)])
+    want("approve + stop first", b, "APPROVE", ["NONE"], ["A"])
+    # a rule nobody could compile (LLM off, parser None): never matches, reads no graded fact
+    b = await one_payment([rule("U", 10, R_UNREADABLE), rule("H", 20, R_HOLD_MULE)])
+    want("uncompilable rule never matches", b, "HOLD", ["MULE_ACTIVITY"], ["H"])
+    if b.get("facts") not in ({}, None):
+        fails.append("uncompilable rule: facts %r (want {}: the only fact is undefined)" % b.get("facts"))
+    return fails
+
+
+def test_engine_combinations():
+    fails = asyncio.run(combo_checks())
+    assert not fails, "\n".join(fails)
+
+
 if __name__ == "__main__":
     try:
         fails, checks = asyncio.run(run_night())
         b6 = asyncio.run(b6_checks())
         hf, hc = asyncio.run(run_night_h())
+        cf = asyncio.run(combo_checks())
     except Exception:  # noqa: BLE001
         traceback.print_exc()
         sys.exit(1)
-    for f in fails + b6 + hf:
+    for f in fails + b6 + hf + cf:
         print("FAIL", f)
     print("engine facts night: %d/%d checks passed" % (checks - len(fails), checks))
     print("engine B-6 checks (undefined window, compile cache, priority swap): %s" % ("OK" if not b6 else "FAIL (%d)" % len(b6)))
     print("engine realistic night H (round G rules): %d/%d checks passed" % (hc - len(hf), hc))
-    sys.exit(1 if fails or b6 or hf else 0)
+    print("engine rule-combination edges: %s" % ("OK" if not cf else "FAIL (%d)" % len(cf)))
+    sys.exit(1 if fails or b6 or hf or cf else 0)

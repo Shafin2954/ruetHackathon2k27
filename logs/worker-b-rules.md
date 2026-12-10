@@ -4,12 +4,12 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** tests only. Added an end-to-end realistic night (round G rules) to the engine test. No more OpenAI spending by B.
+- **Phase:** tests only. Added rule-combination edge checks to the engine test (all pass). No more OpenAI spending by B.
 - **Offline (725eae3):** corpus 515/519 = compile path (only 4 safe None); guard/policy OK
-- **Unit tests:** features 30/30, engine facts night 65/65, engine B-6 OK, **realistic night H 84/84**
+- **Unit tests:** features 30/30, engine facts night 65/65, engine B-6 OK, realistic night H 84/84, rule-combination edges OK
 - **OpenAI credit used by B:** about $0.71 at pessimistic prices, final.
 - **Next 3 steps:** 1) re-check after any further push (B polls origin/main) 2) only report from 21:30 3) final log entry before 21:55
-- **Blockers / questions:** none
+- **Blockers / questions:** none (one NOTE for A below, optional)
 <!-- STATUS:END -->
 
 ---
@@ -242,5 +242,16 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 - **Tests:** unchanged since 20:13 (all green; corpus 515/519).
 - **Deploy:** not deployed (log only).
 - **Problems / open questions:** none.
+- **Watcher items:** none.
+- **Next:** re-check after any further push; FINAL entry before 21:55.
+
+### [20:22 BST] Rule-combination edges + undefined event fields (looking for remaining risks)
+- **Goal:** find what could still lose rule-engine marks once every known wording passes: how matched rules combine with the pipeline, and fields the spec says may appear unannounced.
+- **Changes:** `tests/test_rules_engine.py` new `combo_checks()` (offline): priority tie broken by id in code-point order ("R-10" before "R-9", RL §1.2); a HOLD from the DEFAULT still uses and respects hold capacity (PS §10.2 step 5, matched_rules stays []); a DECLINE default never freezes; of two matched DECLINE rules only the second has freeze -> FREEZE ("any matched DECLINE rule", step 6); HOLD then DECLINE+freeze (both continue) -> DECLINE + FREEZE, reasons in evaluation order (W-02 strictest wins); approve + stop first -> later rules not evaluated; a rule nobody can compile never matches and adds no graded fact.
+- **Decisions:** none new.
+- **Spec refs:** RL §1.2, §1.6 item 5; PS §7.2 ("fields not listed … may appear on any event"), §10.2 steps 4-6.
+- **Tests:** `tests/test_rules_engine.py` -> `engine facts night: 65/65`, `engine B-6: OK`, `engine realistic night H: 84/84`, `engine rule-combination edges: OK`. Corpus unchanged 515/519.
+- **Deploy:** not deployed (tests and log only).
+- **Problems / open questions:** **NOTE for A (optional, defense in depth):** `features.FactContext.get("event.<path>")` returns whatever the event holds at that path, even for paths outside the keyword table. PS §7.2 says unlisted fields may appear on any event, and RL §1.5 says anything the table does not define counts as missing. Today this cannot leak: the compile guard renames such names to `unknown.*` (checked: `_bad_facts({"fact": "event.customer.nickname"…})` flags it). A one-line check (`if name not in EVENT_FIELDS: return None`) in `FactContext._compute` would make the engine safe even if a future tree skipped the guard.
 - **Watcher items:** none.
 - **Next:** re-check after any further push; FINAL entry before 21:55.
