@@ -31,6 +31,8 @@ def _mask(text):
     t = re.sub(r'"([^"]*)"|“([^”]*)”', q, text)
     t = t.replace("’", "'")
     t = re.sub(r"\((?:an? |the )?(?:transfers?|transfer), [^)]*\)", " ", t, flags=re.I)  # outgoing-payment kinds
+    t = re.sub(r"(?:an? )?transfers?,\s*(?:an? )?mfs cash-?outs?,\s*(?:an? )?card payments?,?\s*(?:or|and)\s*(?:an? )?bill payments?",
+               " outgoing payments ", t, flags=re.I)
     t = re.sub(r"\s+", " ", t).strip()
     return t, vals
 
@@ -48,7 +50,6 @@ def _strip_outcome(t):
         t = re.sub(p, " ", t, flags=re.I)
     t = re.sub(r"\s+", " ", t).strip(" ,.;:")
     t = re.sub(r"^(?:if|when|whenever)\s+", "", t, flags=re.I)
-    t = re.sub(r"^(?:.*?\s)?(?:when|if)\s+", "", t, count=1, flags=re.I) if re.search(r"\b(?:when|if)\b", t, re.I) else t
     t = re.sub(r",?\s*then$", "", t, flags=re.I).strip(" ,.;:")
     return t
 
@@ -61,7 +62,7 @@ ENUMS = [
     (r"\bonline\b", "ONLINE"), (r"\bpoint of sale\b|\bpos\b|\bin a shop\b", "POS"),
     (r"\bfraud\b", "FRAUD"), (r"\blegit\b", "LEGIT"),
 ]
-AGE = [(r"60 or more|60\+|over 60|60 and over", "60+"), (r"18-25|18 to 25", "18-25"), (r"26-35|26 to 35", "26-35"),
+AGE = [(r"60 or more|60 ~or~more|60\+|60 and over", "60+"), (r"18-25|18 to 25", "18-25"), (r"26-35|26 to 35", "26-35"),
        (r"36-45|36 to 45", "36-45"), (r"46-59|46 to 59", "46-59")]
 TYPES = [(r"transfer", "TRANSFER"), (r"mfs cash-?out", "MFS_CASHOUT"), (r"card payment", "CARD_TXN"),
          (r"bill payment", "BILL_PAY"), (r"salary credit", "SALARY_CREDIT"), (r"incoming remittance", "REMITTANCE_IN")]
@@ -79,8 +80,11 @@ def _value(s, vals):
         return s == "true"
     if s == "null":
         return None
+    for p, v in AGE:
+        if re.fullmatch(p.replace(" or more", " ~or~more"), s):
+            return v
     for p, v in ENUMS:
-        if re.search(p, s):
+        if re.fullmatch(r"(?:" + p + r")", s):
             return v
     raise Fail("value %r" % s)
 
@@ -99,17 +103,35 @@ def _window(s):
     return int(m.group(1)) if m else None
 
 
+CUE_WORDS = (r"\b(?:transfers?|cash-?outs?|cards?|bills?|log(?:in|ins|ged)?|devices?|sim|password|payees?|memo|amount|"
+             r"balance|hour|merchant|agents?|segment|rail|age|geo|place|city|district|verdict|beneficiary|salary|"
+             r"remittance|outgoing|minutes)\b")
+
+
 def _fact(s):
     """Map the leaf's subject words to one keyword (or an unknown.* fact)."""
     w = _window(s)
-    inc = bool(re.search(r"(?:including|counting|also counts?|together with) (?:this|the current)", s))
+    inc = bool(re.search(r"(?:including|counting|also counts?|together with) (?:this|the current)", s)) and \
+        not re.search(r"(?:not|without) (?:including|counting)|excluding|leaving out|apart from|other than (?:this|the current)", s)
     out_kinds = "outgoing payment" in s
-    if re.search(r"sim", s) and re.search(r"swap", s):
+    if re.search(r"\bsim\b", s) and re.search(r"swap|replac", s):
         return "f.mins_since_sim_swap"
     if "password" in s and "reset" in s:
-        return "f.last_reset_method" if ("method" in s or "how" in s) else "f.mins_since_reset"
+        if re.search(r"\bthis (?:password )?reset\b", s) and not re.search(r"latest|last|previous|earlier|most recent", s):
+            return "event.method" if re.search(r"method|how|done by|made (?:by|through|via)|was (?:done |made )?(?:by|through|via)", s) else "unknown.reset"
+        if re.search(r"method|how|done by|made (?:by|through|via)|was (?:done |made )?(?:by|through|via)", s):
+            return "f.last_reset_method"
+        return "f.mins_since_reset"
+    if re.search(r"\bold device\b", s):
+        return "event.old_device_id"
+    if re.search(r"(?:latest|last|previous|earlier|most recent)\b.*\bdevice change|new device|device (?:the customer |they |he |she )?"
+                 r"(?:last |most recently )?(?:changed|switched|moved) to|changed (?:their |the |his |her )?device to", s) \
+            and not re.search(r"minutes|\bago\b|since", s):
+        if re.search(r"\bthis (?:device )?change\b", s) and not re.search(r"latest|last|previous|earlier|most recent", s):
+            return "event.new_device_id"
+        return "f.new_device"
     if re.search(r"changed (?:their |the |his |her )?device|device change", s):
-        return "f.new_device" if "new device" in s and "minutes" not in s else "f.mins_since_device_change"
+        return "f.mins_since_device_change"
     if re.search(r"fail(?:ed)? (?:to )?log", s) or "failed login" in s:
         if w is None:
             return "f.mins_since_fail"
@@ -121,6 +143,10 @@ def _fact(s):
     if re.search(r"success\w* log|logged in successfully|last (?:successful )?login", s) and w is None:
         return "f.mins_since_login"
     biggest = bool(re.search(r"\b(?:largest|biggest|highest|maximum|max)\b", s))
+    if "⟨big⟩" in s and "device" in s:
+        return "f.dev_big_60m" if w == 60 else "unknown.dev_big"
+    if "⟨small⟩" in s and "card" in s:
+        return "f.small_card_10m" if w == 10 else "unknown.small_card"
     if re.search(r"different (?:mfs )?agents", s):
         return "f.agents_90m" if w == 90 else "unknown.agents"
     if re.search(r"different (?:sending )?accounts|different senders|different accounts", s) and "payee" in s:
@@ -143,13 +169,13 @@ def _fact(s):
         if "customer" in s and "account" not in s:
             return "f.cash_count_60m" if w == 60 else "unknown.cash_count"
         return "f.cashouts_10m" if w == 10 else ("f.cash_count_60m" if w == 60 else "unknown.cashouts")
-    if re.search(r"card payments?|the card", s) and w is not None and not out_kinds:
+    if re.search(r"card payments?|\bcard\b", s) and w is not None and not out_kinds:
         if biggest:
             return {30: "f.card_max_30m", 120: "f.card_max_120m"}.get(w, "unknown.card_max")
         if re.search(r"100 taka ~or~less|at most 100|no more than 100|small", s):
             return "f.small_card_10m" if w == 10 else "unknown.small_card"
         return {5: "f.card_cnt_5m", 10: "f.card_count_10m", 15: "f.card_txn_15m", 30: "f.card_30m"}.get(w, "unknown.card_count")
-    if re.search(r"bill payments?", s) and w is not None and not out_kinds:
+    if re.search(r"bill payments?|\bbills\b", s) and w is not None and not out_kinds:
         return "f.bills_20m" if w == 20 else "unknown.bills"
     if re.search(r"transfers?", s) and w is not None and not out_kinds:
         if biggest:
@@ -163,7 +189,7 @@ def _fact(s):
             if re.search(r"ago|since", s):
                 return "f.mins_since_out"
             raise Fail("outgoing without window")
-        if re.search(r"\b(?:sum|total|add up|amounts?)\b", s):
+        if re.search(r"\b(?:sum|total|add\w* up|amounts?)\b", s):
             if inc and w == 30:
                 return "f.out_sum_30m_inc"
             return "f.out_sum_%dm" % w if w in (15, 30, 60, 90) else "unknown.out_sum_%dm" % w
@@ -173,7 +199,7 @@ def _fact(s):
     if re.search(r"never paid|not paid .* before|new payee|paid before|payee is new", s):
         return "counterparty.is_new"
     if "first paid" in s:
-        return "counterparty.first_seen_days"
+        return "event.counterparty.first_seen" if re.search(r"\bdate\b", s) else "counterparty.first_seen_days"
     if "confirmed" in s and "fraud" in s:
         return "counterparty.confirmed_fraud"
     if "beneficiary" in s and re.search(r"minutes|ago", s):
@@ -189,7 +215,7 @@ def _fact(s):
     if "average monthly" in s:
         return "event.customer.avg_monthly_out"
     if re.search(r"\bmemo\b", s):
-        if re.search(r"(?:latest|last|previous) (?:earlier )?(?:transfer|outgoing)", s):
+        if re.search(r"(?:latest|last|previous|most recent) (?:earlier )?(?:transfer|outgoing)", s):
             return "f.last_out_memo" if re.search(r"cash-?out", s) else "f.last_memo"
         return "event.memo"
     if re.search(r"segment|elderly|students?|salaried|expat", s):
@@ -208,6 +234,12 @@ def _fact(s):
         return "event.entry_mode"
     if re.search(r"biller|kind of bill|bill categor", s):
         return "event.biller_category"
+    if re.search(r"beneficiary|saved payee|payee (?:being )?(?:saved|added)", s):
+        if "bank" in s:
+            return "event.beneficiary.bank"
+        if "name" in s:
+            return "event.beneficiary.name"
+        return "event.beneficiary.account_id"
     if "payee" in s:
         if "bank" in s:
             return "event.counterparty.bank"
@@ -215,6 +247,27 @@ def _fact(s):
             return "event.counterparty.name"
         if "account" in s:
             return "event.counterparty.account_id"
+    if re.search(r"login (?:worked|succeeded|was successful)|whether the login", s):
+        return "event.success"
+    if re.fullmatch(r"(?:the |this )?customer(?:'s)?(?: is)?", s.strip()):
+        return "event.customer.id"
+    if re.search(r"\bverdict\b", s):
+        return "event.ref_seq" if re.search(r"\bseq\b|which event|earlier event", s) else "event.verdict"
+    if re.search(r"remittance", s):
+        return "event.source_country" if re.search(r"countr|came from|comes from|sent from|where", s) else "unknown.remittance"
+    if re.search(r"salary", s) and re.search(r"paid (?:by|the salary)|who paid|employer|payer|source|came from|comes from", s):
+        return "event.source"
+    if re.search(r"\b(?:mfs )?agent\b", s):
+        return "event.agent_id"
+    if re.search(r"\bcustomer(?:'s)? (?:id|identifier)\b|\bcustomer is ⟦", s):
+        return "event.customer.id"
+    if re.search(r"\b(?:own account|account id|customer's account|account number)\b", s) and "payee" not in s \
+            and not re.search(r"opened|account age|days old|active", s):
+        return "event.account_id"
+    if re.search(r"\bcard (?:used|id|number)\b|\bthe card\b", s):
+        return "event.card_id"
+    if re.search(r"\bdevice\b", s):
+        return "event.device_id"
     if re.search(r"account was opened|account age|days old", s):
         return "event.customer.account_age_days"
     if re.search(r"last active|inactive|dormant", s):
@@ -223,6 +276,8 @@ def _fact(s):
         return "event.geo"
     if re.search(r"\bamount\b", s):
         return "event.amount"
+    if re.search(CUE_WORDS, s):
+        raise Fail("subject names a table concept but matched no keyword: %r" % s)
     words = re.findall(r"[a-z]+", s)
     return "unknown." + "_".join(words[:6])          # concept not in the keyword table -> always missing
 
@@ -230,9 +285,9 @@ def _fact(s):
 COMPARATORS = [
     (r"\b(?:is|are) missing ~or~null\b", "is_missing"),
     (r"\bcontains any of (?:these|the following)?,?\s*(?:ignoring case)?\s*:?\s*(?P<v>.+)$", "contains_any"),
-    (r"\b(?:is|are) none of\s+(?P<v>.+)$", "not_in"),
+    (r"\b(?:is|are|sells|was|were) none of:?\s*(?P<v>.+)$", "not_in"),
     (r"\bnone of an empty list.*$", "not_in_empty"),
-    (r"\b(?:is|are) one of\s+(?P<v>.+)$", "in"),
+    (r"\b(?:is|are|sells|was|were) one of:?\s*(?P<v>.+)$", "in"),
     (r"\bone of an empty list.*$", "in_empty"),
     (r"\b(?:is not equal to|is something other than|does not equal)\s+(?P<v>.+)$", "neq"),
     (r"(?P<v>-?\d+)(?:\s+[a-z'-]+){0,3}\s+~or~more\b", "gte"),
@@ -241,12 +296,36 @@ COMPARATORS = [
     (r"\bno more than\s+(?P<v>-?\d+)", "lte"),
     (r"\bmore than\s+(?P<v>-?\d+)", "gt"),
     (r"\bless than\s+(?P<v>-?\d+)", "lt"),
-    (r"\b(?:is equal to|equals|is exactly|is)\s+(?P<v>(?:the number |the string )?(?:-?\d+|⟦q\d+⟧|true|false|null))(?=\s|$|[,.;])", "eq"),
+    (r"\b(?:is equal to|equals|is exactly|is|was|were|was (?:done|made|paid|sent) (?:by|through|via|with|over)|"
+     r"is (?:done|made|paid|sent) (?:by|through|via|with|over)|sells|came from|comes from)(?: the method| the value)?"
+     r"\s+(?P<v>(?:the number |the string )?(?:-?\d+|⟦q\d+⟧|true|false|null))(?=\s|$|[,.;])", "eq"),
 ]
+
+
+def _home(leaf):
+    v = leaf["value"]
+    if leaf["fact"] == "txn.geo_is_home" and (isinstance(v, str) or (isinstance(v, list) and any(isinstance(x, str) for x in v))):
+        leaf["fact"] = "event.customer.home_geo"
+    return leaf
+
+
+# fixed filters inside a feature's definition are not the rule's comparison: f.dev_big_60m (amount >= 10000),
+# f.small_card_10m (amount <= 100). Only inside a windowed leaf about a device / a card, after "of"/"worth"/"for".
+BIG_RE = r"\b(?:of|worth|for) (?:at least 10000(?: taka)?|10000(?: taka)? ~or~more|more than 9999(?: taka)?)(?: each)?"
+SMALL_RE = r"\b(?:of|worth|for) (?:no more than 100(?: taka)?|100(?: taka)? ~or~less|at most 100(?: taka)?|less than 101(?: taka)?)(?: each)?"
 
 
 def _leaf(s, vals):
     s = s.strip(" ,.;:")
+    if _window(s) is not None:
+        if "device" in s:
+            s = re.sub(BIG_RE, " ⟨big⟩ ", s)
+        if "card" in s:
+            s = re.sub(SMALL_RE, " ⟨small⟩ ", s)
+    if re.fullmatch(r"all of an empty list of conditions(?: (?:are|is) met)?", s):
+        return {"all": []}
+    if re.fullmatch(r"(?:any|any one|one) of an empty list of conditions(?: (?:are|is) met)?", s):
+        return {"any": []}
     for p, v in AGE:                       # "aged 60 or more" names the age band "60+", not a number
         if re.search(r"aged " + p.replace(" or more", " ~or~more"), s):
             return {"fact": "event.customer.age_band", "op": "neq" if re.search(r"\bnot\b", s) else "eq", "value": v}
@@ -261,13 +340,14 @@ def _leaf(s, vals):
         if op in ("in_empty", "not_in_empty"):
             return {"fact": _fact(subj), "op": op.split("_empty")[0], "value": []}
         if op in ("in", "not_in", "contains_any"):
-            return {"fact": _fact(subj), "op": op, "value": _list(m.group("v"), vals)}
+            subj = re.sub(r"\s*(?:\b(?:is|are|was|were)\s+)?\b(?:one|none) of:?\s*$|\s*\bcontains any of.*$", "", s[:m.start("v")])
+            return _home({"fact": _fact(subj), "op": op, "value": _list(m.group("v"), vals)})
         if op in ("gte", "lte", "gt", "lt"):
             return {"fact": _fact(s), "op": op, "value": int(m.group("v"))}
         v = _value(m.group("v"), vals)
-        return {"fact": _fact(subj), "op": op, "value": v}
+        return _home({"fact": _fact(s[:m.start("v")] + " " + s[m.end("v"):]), "op": op, "value": v})
     # statements without a comparator
-    if re.search(r"it'?s a transfer to a payee|never paid|new payee", s) and "not" not in s:
+    if re.search(r"it'?s a transfer to a payee|never paid|new payee", s) and "not" not in s and _window(s) is None:
         return {"fact": "counterparty.is_new", "op": "eq", "value": True}
     if "confirmed" in s and "fraud" in s:
         return {"fact": "counterparty.confirmed_fraud", "op": "eq", "value": True}
@@ -287,7 +367,7 @@ def _leaf(s, vals):
                                     {"fact": "event.entry_mode", "op": "eq", "value": "ONLINE"}]}
                 return {"fact": "event.type", "op": "eq", "value": v}
     for p, v in ENUMS:
-        if re.search(p, s) and re.search(r"segment|customer|sent by|rail|entry|card", s):
+        if re.search(p, s) and re.search(r"segment|customer|sent by|rail|entry|card|verdict", s):
             return {"fact": _fact(s), "op": "eq", "value": v}
     raise Fail("leaf %r" % s)
 
@@ -322,9 +402,20 @@ def _tokens(t):
     return out
 
 
+ELLIPTIC = (r"(?:it is |is |it's )?(?:-?\d+(?: [a-z]+)? ~or~(?:more|less)|at least -?\d+|no more than -?\d+|more than -?\d+|"
+            r"less than -?\d+)(?: [a-z]+)?")
+
+def _is_value(s, vals):
+    try:
+        _value(s, vals)
+        return True
+    except Fail:
+        return False
+
+
 class _P:
     def __init__(self, toks, vals):
-        self.t, self.i, self.vals = toks, 0, vals
+        self.t, self.i, self.vals, self.last_fact, self.prev_conn = toks, 0, vals, None, None
 
     def peek(self):
         return self.t[self.i] if self.i < len(self.t) else (None, None)
@@ -332,6 +423,10 @@ class _P:
     def take(self):
         tok = self.peek()
         self.i += 1
+        if tok[0] in ("and", "or", "sep"):
+            self.prev_conn = tok[0] if tok[0] != "sep" else (tok[1] or "sep")
+        elif tok[0] is not None:
+            self.prev_conn = None if tok[0] != "leaf" else self.prev_conn
         return tok
 
     def item(self):
@@ -363,11 +458,17 @@ class _P:
             text = v
             while self.peek()[0] in ("sep", "or", "and") and re.search(r"(?:one of|none of|any of these.*:)\s*.*$", text) \
                     and self.i + 1 < len(self.t) and self.t[self.i + 1][0] == "leaf" \
-                    and re.match(r"^(?:the number |the string )?(?:⟦q\d+⟧|-?\d+|true|false|null)$", self.t[self.i + 1][1]):
+                    and _is_value(self.t[self.i + 1][1], self.vals):
                 sep = self.take()
                 text += ", " + self.take()[1]
                 _ = sep
-            return _leaf(text, self.vals)
+            if self.last_fact and self.prev_conn == "and" and re.fullmatch(ELLIPTIC, text):   # "X is 0 or more and less than 5"
+                leaf = _leaf("the zzz " + text, self.vals)
+                leaf["fact"] = self.last_fact
+                return leaf
+            leaf = _leaf(text, self.vals)
+            self.last_fact = leaf.get("fact")
+            return leaf
         raise Fail("unexpected %r" % (k,))
 
     def _expect_conn(self, word):
@@ -421,7 +522,7 @@ def parse_condition(text):
         return {"all": []}
     if re.fullmatch(r"any of an empty list of conditions(?: is met)?(?:,? which is never true)?", low):
         return {"any": []}
-    low = _protect(low)
+    low = _protect(low).strip(" ,.;:")
     p = _P(_tokens(low), vals)
     return p.top()
 
@@ -429,7 +530,16 @@ def parse_condition(text):
 def _protect(t):
     """Glue phrases whose 'or'/'and'/',' are not connectors."""
     t = re.sub(r"\s+or\s+(more|less|null|later|earlier)\b", r" ~or~\1", t)
-    t = re.sub(r",?\s*\b((?:including|counting|also counting|together with) (?:this|the current) (?:one|transfer|payment|event|card payment|cash-?out|mfs cash-?out|bill payment))\b,?", r" \1 ", t)
+    kind = r"(?:an? )?(?:transfers?|logins?|log-ins?|logged in|made transfers|mfs cash-?outs?|cash-?outs?|card payments?|bill payments?)"
+    t = re.sub(r"\b(" + kind + r")\s+(and|or)\s+(" + kind + r")\b", r"\1 ~\2~ \3", t)
+    t = re.sub(r",?\s*\b(?:on|by|according to) a (?:calendar|clock) in dhaka\b,?", " in dhaka ", t)
+    t = re.sub(r",?\s*\b((?:(?:not|without) )?(?:including|counting|also counting|together with) (?:this|the current) "
+               r"(?:one|transfer|payment|event|card payment|cash-?out|mfs cash-?out|bill payment)|"
+               r"(?:excluding|leaving out|apart from|other than) (?:this|the current) (?:one|transfer|payment|event|card payment|cash-?out|mfs cash-?out|bill payment))\b,?",
+               r" \1 ", t)
+    t = re.sub(r"\b(city|district|town|place|area) (or|and) (city|district|town|place|area)\b", r"\1 ~\2~ \3", t)
+    t = re.sub(r",\s*((?:in|during) the (?:last |past )?\d+ minutes before)", r" \1", t)
+    t = re.sub(r",\s+(is|are|was|were|has been|have been) ", r" \1 ", t)     # ", is 3 or more" continues its subject
     t = re.sub(r"\b(contains any of these),\s*(ignoring case)", r"\1 \2", t)
     t = re.sub(r"\b(which is (?:never|always) true)", r"", t)
     t = re.sub(r"\s+", " ", t)

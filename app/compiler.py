@@ -20,6 +20,7 @@ import time
 
 import httpx
 
+from .keywords import ALL_KEYWORDS
 from .prompt import SYSTEM_PROMPT
 
 log = logging.getLogger("nightwatch.compiler")
@@ -260,6 +261,40 @@ async def _llm_hedged(text, deadline, outcome, errors):
             t.cancel()
 
 
+def _bad_facts(c):
+    """Fact names that are neither keywords of the table nor an explicit unknown.* (an LLM invented them)."""
+    if isinstance(c, dict):
+        if "fact" in c:
+            f = c["fact"]
+            return set() if (f in ALL_KEYWORDS or f.startswith("unknown.")) else {f}
+        out = set()
+        for k in ("all", "any"):
+            for x in c.get(k, []):
+                out |= _bad_facts(x)
+        if "not" in c:
+            out |= _bad_facts(c["not"])
+        return out
+    return set()
+
+
+def _rename_bad(c, bad):
+    if isinstance(c, dict):
+        if "fact" in c:
+            return dict(c, fact="unknown." + c["fact"]) if c["fact"] in bad else c
+        if "not" in c:
+            return {"not": _rename_bad(c["not"], bad)}
+        return {k: [_rename_bad(x, bad) for x in v] for k, v in c.items()}
+    return c
+
+
+def _hand(text):
+    from .fallback_parser import parse_rule
+    res = parse_rule(text)
+    if res is not None:
+        res["when"] = check_cond(res["when"])
+    return res
+
+
 async def _compile_text(text, deadline):
     outcome = extract_outcome(text)
     errors = []
@@ -267,6 +302,19 @@ async def _compile_text(text, deadline):
         try:
             res = await _llm_hedged(text, deadline, outcome, errors)
             if res is not None:
+                bad = _bad_facts(res["when"])
+                if not bad:
+                    return res
+                # the LLM made up a keyword name: the hand parser's tree wins if it understood the whole text
+                try:
+                    hand = _hand(text)
+                except Exception:  # noqa: BLE001
+                    hand = None
+                if hand is not None and not _bad_facts(hand["when"]):
+                    hand["source"] = "hand:repair"
+                    log.warning("LLM used unknown keywords %s; using the fallback parser's tree for %r", sorted(bad), text[:120])
+                    return hand
+                res["when"] = _rename_bad(res["when"], bad)      # same meaning (always missing), never echoed
                 return res
         except Exception as e:  # noqa: BLE001
             errors.append("llm: %s" % e)

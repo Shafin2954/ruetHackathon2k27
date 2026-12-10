@@ -256,7 +256,7 @@
   "note": ""
  },
  {
-  "text": "If the method of the customer's latest password reset before this event is \"CALL_CENTER\", and the customer last changed device 30 minutes ago or less, and the event happened at hour 0 or later and before hour 5 on a Dhaka clock, decline it as an account takeover, freeze the account and don't check any further rules.",
+  "text": "If the method of the customer's latest password reset before this event is \"CALL_CENTER\", and the customer last changed device 30 minutes ago or less, and the hour on a clock in Dhaka when it happened is 0 or more and less than 5, decline it as an account takeover, freeze the account and don't check any further rules.",
   "when": {
    "all": [
     {
@@ -270,14 +270,18 @@
      "value": 30
     },
     {
-     "fact": "txn.hour",
-     "op": "gte",
-     "value": 0
-    },
-    {
-     "fact": "txn.hour",
-     "op": "lt",
-     "value": 5
+     "all": [
+      {
+       "fact": "txn.hour",
+       "op": "gte",
+       "value": 0
+      },
+      {
+       "fact": "txn.hour",
+       "op": "lt",
+       "value": 5
+      }
+     ]
     }
    ]
   },
@@ -285,16 +289,34 @@
   "reason": "ACCOUNT_TAKEOVER",
   "freeze": true,
   "stop": true,
-  "note": ""
+  "note": "flat all also accepted"
  },
  {
-  "text": "Hold it for the analysts as mule activity if any one of these is true: the account made 5 or more MFS cash-outs in the 10 minutes before this one; the number of different MFS agents used by this account in the 90 minutes before this event, counting this one, is 3 or more; one of an empty list of values, which is never true, contains the event's agent. Keep checking the rest.",
-  "when": null,
+  "text": "Hold it for the analysts as mule activity if any one of these is true: the account made 5 or more MFS cash-outs in the 10 minutes before this one; the number of different MFS agents used by this account in the 90 minutes before this event, counting this one, is 3 or more; the MFS agent is one of an empty list of values, which is never true. Keep checking the rest.",
+  "when": {
+   "any": [
+    {
+     "fact": "f.cashouts_10m",
+     "op": "gte",
+     "value": 5
+    },
+    {
+     "fact": "f.agents_90m",
+     "op": "gte",
+     "value": 3
+    },
+    {
+     "fact": "event.agent_id",
+     "op": "in",
+     "value": []
+    }
+   ]
+  },
   "decision": "HOLD",
   "reason": "MULE_ACTIVITY",
   "freeze": false,
   "stop": false,
-  "note": "semantic match only"
+  "note": ""
  },
  {
   "text": "If the customer's SIM was swapped 60 minutes ago or less, and it's a transfer to a payee they have never paid before, and on top of both of those either the amount is 50000 Taka or more or the account has already sent 1 or more outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 10 minutes before this one, then decline it as an account takeover, freeze the account, and don't check any further rules.",

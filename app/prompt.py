@@ -16,6 +16,19 @@ HOW THE DESK SPEAKS (fixed conventions; apply literally):
 - Booleans: true/false; null is null. If the text names a type ("the number 1", "the string \"7000\""), use exactly that JSON type: "the number 1" -> 1, "the string \"7000\"" -> "7000".
 - Plain words for published enum values map to the exact value: rails NPSB, BEFTN, RTGS, INTERNAL ("sent by RTGS"); segments STUDENT, SALARIED, BUSINESS, ELDERLY, EXPAT_FAMILY, GENERAL ("elderly customers" -> "ELDERLY", "expat family" -> "EXPAT_FAMILY"); age bands "18-25","26-35","36-45","46-59","60+" ("aged 60 or more" means the band "60+", i.e. event.customer.age_band eq "60+"); entry modes ONLINE, POS ("at a point of sale"/"in a shop" -> POS, "online" -> ONLINE); verdicts FRAUD, LEGIT; event types (see below).
 - Grouping: "both A and B" -> all; "either A or B" -> any; "all of these: ..." -> all; "any one of these: ..." / "at least one of these" -> any; "three things: ..." / "when these come together" -> all. Top-level clauses joined by "and" -> all. An empty list said as "one of an empty list of values, which is never true" -> in []; "none of an empty list" -> not_in []; "all of an empty list of conditions are met, which is always true" -> {"all": []}; "any of an empty list of conditions, which is never true" -> {"any": []}.
+- "elderly" / "elderly customer" / "the customer is elderly" is ALWAYS event.customer.segment eq "ELDERLY" (likewise student,
+  salaried, business, expat family, general). The age band is only meant when the text says "aged ..." or "age band".
+- "is null" (without "missing or") -> eq null (this leaf is never true); only "is missing or null" -> is_missing.
+- Use ONLY keyword names listed below, spelled exactly. Never build a new name (there is no f.senders_to_cp_15m, no f.out_count_45m):
+  a concept or window the table does not list -> "unknown.<short_name>".
+- Different sending accounts paying the same payee account: pick by window and by whether this transfer counts:
+  15 min (counting this one) -> f.senders_15m; 30 min (counting this one) -> f.cp_senders_30m;
+  60 min, earlier transfers only -> f.payers_60m; 60 min, counting this one -> f.senders_to_cp_60m.
+- "this device change" (the current DEVICE_CHANGE event) -> event.old_device_id / event.new_device_id; the customer's latest
+  EARLIER device change -> f.new_device / f.mins_since_device_change. "this password reset" -> event.method; the latest
+  earlier one -> f.last_reset_method / f.mins_since_reset.
+- "the saved payee" / "the beneficiary" (the payee saved by a beneficiary add) -> event.beneficiary.*; the payee of a
+  transfer -> event.counterparty.*.
 - Every part of the condition is said and nothing else. Do not add or drop conditions. Do not guess intent from the reason or memo.
 - If a rule has no condition at all (e.g. "Approve every payment ..."), use {"all": []}.
 OUTCOME: decision words approve/hold/decline -> APPROVE/HOLD/DECLINE. Reasons: "as an account takeover" ACCOUNT_TAKEOVER, "as mule activity" MULE_ACTIVITY, "as a social engineering scam" SOCIAL_ENGINEERING_SCAM, "as card testing" CARD_TESTING, "as a dormant reactivation" DORMANT_REACTIVATION, "with no fraud reason" NONE.

@@ -22,7 +22,8 @@ from app.fallback_parser import parse_rule  # noqa: E402
 
 import glob  # noqa: E402
 
-# Every tests/rules_corpus*.json (A's original + B's rules_corpus_b.json); each item remembers its file.
+# Every tests/rules_corpus*.json (A's original, A's rules_corpus_wide.json built by make_rules_corpus_wide.py,
+# B's rules_corpus_b.json); each item remembers its file.
 CORPUS = []
 for _f in sorted(glob.glob(os.path.join(os.path.dirname(__file__), "rules_corpus*.json"))):
     for _i in json.load(open(_f, encoding="utf-8")):
@@ -39,7 +40,21 @@ def check(item, res):
         return False
     if item["when"] is None or "unknown." in norm(item["when"]):
         return True
-    return norm(res["when"]) == norm(item["when"])
+    return norm(_flat(res["when"])) == norm(_flat(item["when"]))
+
+
+def _flat(c):
+    """all-inside-all, any-inside-any and one-element groups mean the same thing; compare them flattened."""
+    if isinstance(c, dict):
+        for k in ("all", "any"):
+            if k in c:
+                out = []
+                for x in (_flat(y) for y in c[k]):
+                    out.extend(x[k] if isinstance(x, dict) and k in x and len(x) == 1 else [x])
+                return out[0] if len(out) == 1 else {k: out}       # all[x] == any[x] == x
+        if "not" in c:
+            return {"not": _flat(c["not"])}
+    return c
 
 
 async def run_offline_compile():
@@ -81,6 +96,12 @@ def main():
                 bad += 1
                 print("OFFLINE COMPILE MISMATCH:", i["text"][:100])
         print("compile with RULES_LLM=off goes through the fallback parser: %s" % ("OK" if bad == 0 else "FAIL (%d)" % bad))
+        # an LLM tree with a made-up keyword is detected and renamed to unknown.* (always missing, never echoed)
+        t = {"all": [{"fact": "f.senders_to_cp_15m", "op": "gte", "value": 3}, {"not": {"fact": "event.amount", "op": "gt", "value": 1}}]}
+        guard = compiler._bad_facts(t) == {"f.senders_to_cp_15m"} and \
+            compiler._rename_bad(t, {"f.senders_to_cp_15m"})["all"][0]["fact"] == "unknown.f.senders_to_cp_15m"
+        print("invented-keyword guard: %s" % ("OK" if guard else "FAIL"))
+        bad += 0 if guard else 1
         sys.exit(1 if bad else 0)
 
 

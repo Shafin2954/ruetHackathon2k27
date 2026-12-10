@@ -4,14 +4,15 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** core done; rules: OpenAI gpt-5.4-mini -> Gemini flash-lite -> hand-written fallback parser; now widening the fallback parser (W-10)
+- **Phase:** core done; rules: OpenAI gpt-5.4-mini -> Gemini flash-lite hedge -> hand-written fallback parser (now 276/276 on all corpora with no LLM); invented-keyword guard
 - **Live URL:** https://night-watch-sh54.onrender.com  (Render Free, Singapore, service `night-watch-sh54`, auto-deploy from `main`)
-- **Last replay (local, 19:00):** Night 0 `checks 40/40`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; CORE-ISO `77/77`; `--dup` identical on all
+- **Last replay (local, 19:24, both `RULES_LLM=off` and LLM on):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all
 - **Last replay (live, 19:12, OpenAI build):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all; max latency 2.5 s (first compile)
-- **Working:** everything in PS §5-§10 + LLM rule compile (OpenAI primary, key confirmed on Render 19:04) + fallback parser
-- **Broken / missing:** fallback parser misses 2/19 corpus texts (non-standard wording) -> W-10
-- **Next 3 steps:** 1) W-10: corpus with >=2 paraphrases per keyword row + every operator phrasing, parser to 100% with `RULES_LLM=off` 2) re-run all nights local (LLM on and off) + live 3) feature freeze 21:30, FINAL status
-- **Blockers / questions for team lead:** (a) uptime pinger on `/health` every 5 min (guide given in chat): please confirm it is set; (b) optional (W-09): Render -> `night-watch-sh54` -> Settings -> Build Filters -> Ignored paths `*.md`, `logs/**`, `docs/**`, `tests/**`, `tools/**`, so docs-only pushes don't redeploy
+- **Rule corpora (276 texts):** fallback parser `276/276` (A 19/19, B 86/86, wide 171/171); LLM path (OpenAI only, no hedge) `275/276`, the one "miss" is equivalent (adds `event.type eq TRANSFER` beside `rail eq RTGS`); B's feature tests `26/26`
+- **Working:** everything in PS §5-§10 + rule compile with three layers
+- **Broken / missing:** nothing known
+- **Next 3 steps:** 1) live replay after this deploy 2) more paraphrase variety if time allows (QA/B nights) 3) feature freeze 21:30, FINAL status
+- **Blockers / questions for team lead:** (a) uptime pinger on `/health` every 5 min (guide given in chat): please confirm it is set; (b) optional (W-09): Render -> `night-watch-sh54` -> Settings -> Build Filters -> Ignored paths `*.md`, `logs/**`, `docs/**`, `tests/**`, `tools/**`
 <!-- STATUS:END -->
 
 ---
@@ -153,3 +154,27 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** fallback parser 17/19 -> W-10 next.
 - **Watcher items:** W-07 (already verified by watcher; docstring fixed + offline-compile test added as asked), W-08 addressed (numbers above), W-09 answered (request to team lead in status block).
 - **Next:** W-10: widen the parser corpus to every keyword row and operator phrasing; target 100% with `RULES_LLM=off`.
+
+### [19:25 BST] Fallback parser to 276/276, no wrong trees, LLM keyword guard (W-10, W-11, W-12)
+- **Goal:** make the hand-written parser a real 48-hour safety net (W-10: 100% with `RULES_LLM=off`), remove every wrong tree (W-11: a wrong tree is worse than None because under `not` it turns into always-true), and measure the primary LLM path (W-12).
+- **Changes:**
+  - `tests/make_rules_corpus_wide.py` (new) builds `tests/rules_corpus_wide.json` (171 texts, expected trees written by hand from RL §2): >= 2 paraphrases for every `f.*` keyword and window, every built-in, every event field, every operator phrasing of RL §1.7 (gte/lte/gt/lt words, neq, not, is one of / is none of (also one element), contains any ignoring case, is missing or null, `is null` = eq null, empty lists and empty groups, "the number 1" / "the string \"7000\""), outcome first / last / in a second sentence, both/either/all of these/any one of these/N things. `tests/rules_corpus.json`: rewrote my 2 non-standard texts ("hour 0 or later", "one of an empty list ... contains") into §1.7 wording.
+  - `tests/test_rules_corpus.py` (B now owns tests; merged by hand with B's 19:15 version, nothing of B's dropped): B's loader of every `rules_corpus*.json` + per-file score, plus my offline-compile check, a comparison that treats `all[all[..]]`, `any[any[..]]` and one-element groups as equal, and an invented-keyword guard check.
+  - `app/fallback_parser.py`:
+    - the outcome stripper now only removes a LEADING if/when; before, it cut everything up to the first "when" anywhere, which broke "the hour on a clock in Dhaka when it happened ...";
+    - phrases whose `or`/`and`/`,` are not connectors are glued before splitting: kind lists ("transfers or MFS cash-outs", "logged in or made transfers"), "city or district", ", in the 90 minutes before", ", counting / not counting this one,", ", is 3 or more" (a comma right before "is" never starts a new condition); the four outgoing kinds said without parentheses become "outgoing payments";
+    - fixed thresholds inside a feature's definition (f.dev_big_60m ">= 10000", f.small_card_10m "<= 100") are masked ONLY inside a windowed leaf about a device / a card after "of/worth/for", so "the amount is at least 10000 Taka" stays a real comparison (my first version masked it everywhere: caught by the corpus);
+    - "not counting this one" / "excluding this one" no longer triggers the include-current cue (out_sum_30m vs _inc, payers_60m vs senders_to_cp_60m);
+    - new cues for every event field (agent, card, device, customer id, own account, home city with a text value -> `event.customer.home_geo`, first-paid date, salary payer, remittance country, login worked, this device change old/new device, this password reset method, beneficiary.*, verdict / ref_seq); "SIM card replaced"; "bills"; "most recent"; "adding up to";
+    - eq also reads "was", "was done by (the method)", "sells", "came from"; in/not_in read "one of:" and "sells one of"; enum values in lists must match exactly (a whole clause like "the card was used online" is never a list value);
+    - elliptical second comparison ("is 0 or more and less than 5") reuses the previous leaf's fact, only right after "and";
+    - W-11: a subject that names a table concept (transfer, card, device, payee, memo, amount, hour, ...) but matches no keyword now makes the whole parse fail (None -> next layer) instead of becoming `unknown.*`; `unknown.*` is only for subjects with no table words (an intentionally undefined concept).
+  - `app/compiler.py`: invented-keyword guard. If the LLM's tree uses a fact name that is neither a keyword of the table nor `unknown.*` (it produced `f.senders_to_cp_15m` once), the hand parser's tree is used when it parses the whole text cleanly (source `hand:repair`), else the made-up names are renamed to `unknown.<name>` (same meaning: always missing, never echoed in `facts`).
+  - `app/prompt.py`: explicit lines for what the LLM got wrong on the wide corpus: the four "different sending accounts to the same payee" features by window and include-current; "this device change" / "this password reset" = event.* vs the latest earlier one = f.*; "saved payee"/"beneficiary" = event.beneficiary.*; "is null" = eq null; never build new keyword names; "elderly" is always the segment (after the prompt edit the model once read it as age band 60+, so it is pinned).
+- **Decisions:** keep the LLM primary: it generalises to unseen wording, while the parser is exact on the desk conventions but brittle outside them. The parser never guesses: anything not fully understood returns None, then the rule gets a never-matching condition (RL §1.8: never 422).
+- **Spec refs:** RL §1.7 (all conventions), RL §2 (keyword table), RL §1.6 item 5 (undefined names are missing), RL §1.8.
+- **Tests:** `python -X utf8 tests/test_rules_corpus.py` -> `rules_corpus.json: 19/19`, `rules_corpus_b.json: 86/86`, `rules_corpus_wide.json: 171/171`, `corpus: 276/276 fallback`, `compile with RULES_LLM=off goes through the fallback parser: OK`, `invented-keyword guard: OK`. LLM path on all 276 (OpenAI only, Gemini disabled, 8 at a time, about $0.60): `275/276`, the miss is equivalent (see status). `python -X utf8 tests/test_rules_features.py` -> `features: 26/26`. Local replay, server with `RULES_LLM=off` and server with LLM: Night 0 `40/40`, CORE-ISO `77/77`, CORE-LEDGER `116/116`, CORE-ORDER `85/85`, CORE-RUSH `190/190`, duplicates identical on all.
+- **Deploy:** this push auto-deploys; live replay goes in the next entry.
+- **Problems / open questions:** none.
+- **Watcher items:** W-10 addressed (276/276 with LLMs off, >= 2 paraphrases per row, every operator, outcome-first); W-11 addressed (a)-(e) all fixed + the cue-word rule; W-12 addressed (275/276 on the primary path, prompt fixed for every real miss).
+- **Next:** live replay on this deploy; then more paraphrase variety from B/QA if they add texts.
