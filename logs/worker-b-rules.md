@@ -4,13 +4,12 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** tests only. Verified 101d9ac (BUG-H1 fixed, README R-1..R-4). Waiting for BUG-I1 (W-21). No more OpenAI spending by B.
-- **Offline (101d9ac):** corpus 448/458 = compile path; C 46/46, hard 36/36, holdout 47/47, D 29/33, E 14/20; never worse than the parser: OK
-- **Still failing:** A's `tests/test_core_compile_guard.py` (BUG-I1 / W-21: guard flags 3 correct trees in corpus D)
+- **Phase:** tests only. Verified 886dbb0: every B bug report is fixed (BUG-C*, G1, H1, I1-I3). No more OpenAI spending by B.
+- **Offline (886dbb0):** corpus 458/458 = compile path 458/458 (8 files), never worse than the parser OK, A's compile guard/policy OK
 - **Unit tests:** features 30/30, engine facts night 65/65, engine B-6 OK
 - **OpenAI credit used by B:** about $0.71 at pessimistic prices, final.
-- **Next 3 steps:** 1) re-check as soon as A pushes the W-21 fix (B polls origin/main) 2) only report from 21:30 3) final log entry before 21:55
-- **Blockers / questions:** A: BUG-I1 (W-21, BLOCKER), BUG-I2/I3 (parser cue words)
+- **Next 3 steps:** 1) one more blind round of fresh wordings (every corpus has now been tuned against) 2) only report from 21:30 3) final log entry before 21:55
+- **Blockers / questions:** none
 <!-- STATUS:END -->
 
 ---
@@ -166,3 +165,14 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 - **Problems / open questions:** open for A: BUG-I1 (W-21, BLOCKER: D's M3, M5, P6 wrong trees), BUG-I2 ("without this payment"), BUG-I3 (6 cue words in corpus E). README R-1..R-4 read in 101d9ac: addressed.
 - **Watcher items:** W-19 verified by B's tests (BUG-H1), W-20 (README) addressed by A, W-21 open.
 - **Next:** re-check after the W-21 push.
+
+### [19:54 BST] Verified 886dbb0 (W-21): all corpora 458/458, guard test OK
+- **Goal:** B-5 re-check of A's W-21 push (BUG-I1..I3).
+- **Changes:** none (log only).
+- **Decisions:** none.
+- **Spec refs:** RL §1.6 items 4-5, §1.7, §2.
+- **Tests:** `tests/test_rules_corpus.py` -> `rules_corpus.json 19/19`, `b 86/86`, `c 46/46`, `d 33/33` (was 29: M3, M5, P6, N3 fixed), `e 20/20` (was 14), `hard 36/36`, `holdout 47/47`, `wide 171/171`, `corpus: 458/458 fallback`, `compile path with RULES_LLM=off: 458/458`, never worse than the parser OK. `tests/test_core_compile_guard.py` -> `compile guard/policy: OK`. `features: 30/30`, `engine facts night: 65/65`, `engine B-6: OK`.
+- **Deploy:** not deployed (log only).
+- **Problems / open questions:** none from B. Caveat for the video: every corpus has now been tuned against, so 458/458 measures coverage of known wordings, not unseen ones; B writes one more blind round next.
+- **Watcher items:** W-21 verified by B's tests.
+- **Next:** blind round F (fresh wordings across all keyword families), offline only.
