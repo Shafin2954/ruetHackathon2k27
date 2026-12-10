@@ -4,14 +4,12 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** tests only (TEAM.md 19:02). W-13 held-out corpus done; waiting for A's window guard to re-run the hard set.
+- **Phase:** tests only. Working through `logs/tasks-for-worker-b.md`: B-1 corpus C done (46), B-4 LLM on C done; next B-2, B-3.
 - **Unit tests:** `tests/test_rules_features.py` 26/26
-- **Held-out (W-13, 47 fresh texts):** parser 40/47 (4 None, 3 WRONG trees); LLM **47/47**
-- **Other corpora:** parser 301/304 (hard 25/28); LLM 127/133 (19:20), hard 27/28 on 22b8536
-- **Recommendation (W-13 compile order):** keep LLM -> parser, add the window-number guard (entry 19:30)
-- **OpenAI credit used by B:** about $0.46 at pessimistic prices (cap $1; the rest is for the graders)
-- **Next 3 steps:** 1) re-run hard set with --llm when the window guard lands (~$0.04) 2) paraphrases for A's parser fixes 3) then stop spending credit
-- **Blockers / questions:** team lead: pass to A: window guard (19:30 entry) + 3 parser wrong trees (19:40 entry)
+- **Corpus C (46, blind):** parser 34/46 (7 wrong trees), LLM 40/46. **Held-out (47):** parser 40/47, LLM 47/47.
+- **OpenAI credit used by B:** about $0.52 at pessimistic prices (cap $1; the rest is for the graders)
+- **Next 3 steps:** 1) B-2 feature edge cases 2) B-3 engine facts test (offline) 3) re-run hard + C with --llm after W-15 lands (~$0.10)
+- **Blockers / questions:** A: decide BUG-C3 (include/exclude contradiction -> unknown?) below
 <!-- STATUS:END -->
 
 ---
@@ -58,3 +56,22 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 - **Problems / open questions (for worker A, parser, only matters when the LLM is down):** WRONG trees: (1) "If at least 4 distinct accounts have sent transfers to this payee in the 60 minutes before this one, not counting this transfer" -> `event.counterparty.account_id gte 4` (want `f.payers_60m gte 4`); (2) "If the customer opened the account 7 days ago or less" -> `unknown.the_customer_opened_the_account_days` (want `event.customer.account_age_days lte 7`); (3) "If the customer's device trust level is \"LOW\"" -> `event.device_id eq "LOW"` (an unknown concept compiled to a real field; want unknown). None (safe): "three things hold: a; b; c", window-before-subject cash-out count, "totals" out_new_sum_90m, "a Dhaka clock showed hour 3".
 - **Watcher items:** W-13 (corpus + both scores + compile-order decision with data), W-14 (supports it: log LLM/parser disagreements, these are exactly the cases above).
 - **Next:** re-run the hard set with --llm when A's window guard lands; otherwise stop spending credit.
+
+### [19:42 BST] B-1 corpus C (46 blind texts) + B-4 LLM run on it
+- **Goal:** tasks B-1 and B-4 from `logs/tasks-for-worker-b.md`.
+- **Changes:** new `tests/rules_corpus_c.json` (46): lists with "or"/"and" before the last element, one-element lists, number lists, typed values inside lists, quoted values with commas and "and" ("Rahim and Sons, Ltd"), Bangla, "is 0", negative, > 2^31, eq null, eq false, number on a string fact, "Any time"/"In case"/"Whenever …:"/"Should … have happened" openings, passive voice, stop as its own sentence, singular "1 minute", 3-level nesting incl. "or" inside a noun ("usual city or district") inside an either-group, every include/exclude form for the 6 include-current features and their exclusive twins, undefined windows and undefined concepts that use table words. Written from RL §1.7 and §2, not from the parser. (Timestamp note: my previous entry is headed 19:40 but was written at 19:30.)
+- **Decisions:** where the inclusion phrase contradicts the only keyword with that meaning (e.g. distinct agents in 90 min "not counting this one": only f.agents_90m exists and it counts the current event), I expect `unknown.*`: RL §1.7 "enough detail that exactly one keyword of the table fits", RL §1.1 "a rule may, on purpose, mention something the keyword table does not define". Flagged as BUG-C3 for A to decide.
+- **Spec refs:** RL §1.1, §1.4, §1.6 item 5, §1.7, §2.
+- **Tests:** `--only rules_corpus_c.json` -> `34/46 fallback`; `--llm --only rules_corpus_c.json` -> `openai: 46 calls, 167158 input tokens (158976 cached), 2416 output tokens; pessimistic cost $0.060`, `40/46 llm`. Features 26/26.
+- **Deploy:** not deployed (tests and log only).
+
+#### Bugs for worker A
+(want/got: run `python -X utf8 tests/test_rules_corpus.py [--llm] --only <file>`)
+- **BUG-C1 (BLOCKER, LLM, = W-15):** window snapping again: "number of card payments on this card in the 60 minutes before this one" -> `f.card_txn_15m` (want unknown: card windows 5/10/15/30); "different accounts sent transfers to this payee in the 30 minutes before this one, excluding this transfer" -> `f.payers_60m` (a 60-min feature for a 30-min text). Earlier: 20-min card -> `f.card_30m` (4/4), 15-min senders -> `f.senders_to_cp_60m`. The window-number guard (19:30 entry) catches all four.
+- **BUG-C2 (BLOCKER, parser):** "If the merchant's rating is less than 2" -> `event.merchant.id lt 2` (want unknown). Same family as held-out "device trust level" -> `event.device_id eq "LOW"`: an undefined concept that shares a table word compiles to a real field.
+- **BUG-C3 (decision for A, both paths):** include/exclude phrase that contradicts the only keyword: agents 90 "not counting this one" -> f.agents_90m; card max 120 "excluding this one" -> f.card_max_120m; card max 30 "including this one" -> f.card_max_30m; out_sum 60 "counting this one" -> f.out_sum_60m; senders 30 "excluding this transfer" -> f.cp_senders_30m (parser) / f.payers_60m (LLM). I read RL §1.7 as unknown.*; if you agree, a guard (keyword's `inc` flag vs inclusion words in the text) fixes both paths.
+- **BUG-C4 (BLOCKER, parser, = W-16):** "the customer had not been active for 180 days or more before tonight" -> `unknown.the_customer_had_not_been_active` (want `event.customer.last_active_days gte 180`).
+- **BUG-C5 (HIGH, parser None):** "either both … "gift", or both …"; "this one included" (card_max_120m); "this transfer included" (senders_15m); "with this one included" (out_sum_30m_inc); "the payee's risk score".
+- **Held-out wrong trees (from 19:30 entry, parser):** "4 or more distinct accounts … not counting this transfer" -> `event.counterparty.account_id gte 4` (want f.payers_60m); "the customer opened the account 7 days ago or less" -> unknown (want account_age_days lte 7); "device trust level" -> event.device_id.
+- **Watcher items:** W-13 (more held-out data), W-15 (more cases), W-16 (still failing on a new paraphrase).
+- **Next:** B-2 feature edge cases, B-3 engine facts test.
