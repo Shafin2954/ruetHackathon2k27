@@ -105,7 +105,7 @@ def _window(s):
 
 CUE_WORDS = (r"\b(?:transfers?|cash-?outs?|cards?|bills?|log(?:in|ins|ged)?|devices?|sim|password|payees?|memo|amount|"
              r"balance|hour|merchant|agents?|segment|rail|age|geo|place|city|district|verdict|beneficiary|salary|"
-             r"remittance|outgoing|minutes)\b")
+             r"remittance|outgoing|minutes|days|active|opened|tonight)\b")
 
 
 def _fact(s):
@@ -270,7 +270,7 @@ def _fact(s):
         return "event.device_id"
     if re.search(r"account was opened|account age|days old", s):
         return "event.customer.account_age_days"
-    if re.search(r"last active|inactive|dormant", s):
+    if re.search(r"last active|inactive|dormant|been active|active for|was active", s):
         return "event.customer.last_active_days"
     if re.search(r"\b(?:place|geo|city|district)\b", s):
         return "event.geo"
@@ -347,7 +347,8 @@ def _leaf(s, vals):
         v = _value(m.group("v"), vals)
         return _home({"fact": _fact(s[:m.start("v")] + " " + s[m.end("v"):]), "op": op, "value": v})
     # statements without a comparator
-    if re.search(r"it'?s a transfer to a payee|never paid|new payee", s) and "not" not in s and _window(s) is None:
+    if re.search(r"it'?s a transfer to a payee|never paid|new payee|payee is new|is new to (?:the|this) customer", s) \
+            and "not" not in s and _window(s) is None:
         return {"fact": "counterparty.is_new", "op": "eq", "value": True}
     if "confirmed" in s and "fraud" in s:
         return {"fact": "counterparty.confirmed_fraud", "op": "eq", "value": True}
@@ -375,7 +376,7 @@ def _leaf(s, vals):
 # ------------------------------------------------------------------ structure
 TOK_RE = re.compile(
     r"(?P<not>\bit is not the case that\b)"
-    r"|(?P<allintro>\b(?:all of (?:these|the following)(?: (?:are true|hold|conditions are met))?|(?:two|three|four|five|six|these) things(?: (?:come together|are all true|are true|hold|all hold))?)\s*:)"
+    r"|(?P<allintro>\b(?:all of (?:these|the following)(?: (?:are true|hold|conditions are met))?|(?:two|three|four|five|six|these) things(?: (?:come together|are (?:all |both )?true|(?:all |both )?hold))?)\s*:)"
     r"|(?P<anyintro>\b(?:any one of (?:these|the following)|any of (?:these|the following)|at least one of (?:these|the following))(?: (?:is true|holds|conditions))?\s*:)"
     r"|(?P<both>\bboth\b)|(?P<either>\beither\b)"
     r"|(?P<ontop>,?\s*and on top of (?:both of )?(?:those|that|these)(?: two)?,?)"

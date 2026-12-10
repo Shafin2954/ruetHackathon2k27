@@ -6,9 +6,9 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 ## Current status
 - **Phase:** core done; rules: OpenAI gpt-5.4-mini -> Gemini flash-lite hedge -> hand-written fallback parser (now 276/276 on all corpora with no LLM); invented-keyword guard
 - **Live URL:** https://night-watch-sh54.onrender.com  (Render Free, Singapore, service `night-watch-sh54`, auto-deploy from `main`)
-- **Last replay (local, 19:24, both `RULES_LLM=off` and LLM on):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all
+- **Last replay (local, 19:33, both `RULES_LLM=off` and LLM on):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all
 - **Last replay (live, 19:26, 22b8536):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all; max latency 2.5 s (first compile)
-- **Rule corpora (276 texts):** fallback parser `276/276` (A 19/19, B 86/86, wide 171/171); LLM path (OpenAI only, no hedge) `275/276`, the one "miss" is equivalent (adds `event.type eq TRANSFER` beside `rail eq RTGS`); B's feature tests `26/26`
+- **Rule corpora (304 texts):** fallback parser `304/304` (A 19/19, B 86/86, B hard 28/28, wide 171/171); full LLM compile path with guards (OpenAI, Gemini off) `304/304`; B's feature tests `26/26`; compile guard/policy test `12/12`
 - **Working:** everything in PS §5-§10 + rule compile with three layers
 - **Broken / missing:** nothing known
 - **Work for worker B:** `logs/tasks-for-worker-b.md` (blind corpus C, feature edge cases, engine-level facts test); B reports bugs in `logs/worker-b-rules.md` under "Bugs for worker A"
@@ -204,3 +204,19 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** none.
 - **Watcher items:** W-08 (fewer Gemini calls: only for texts the parser can't read).
 - **Next:** live replay; then handle B's reports.
+
+### [19:40 BST] W-15 window/include-current guard, W-16, two nested parses, compile-policy test
+- **Goal:** W-15 (BLOCKER): the LLM "snaps" a window the table does not define to the nearest real keyword (B: "card payments in the 20 minutes before" -> `f.card_30m` 4/4 runs; "15 minutes, counting this transfer" -> `f.senders_to_cp_60m`). RL §1.6 item 5: an undefined window is a missing fact. W-16: parser "had not been active for 400 days".
+- **Changes:**
+  - `app/compiler.py` `_window_mismatch(text, tree)`: for every `f.*` leaf whose keyword has a window W (from `keywords.FEATURES`), the text must contain "W minutes", and the include-current wording must match the keyword's `inc` flag. The wording is read after "W minutes" up to the next window / ";" / sentence end; if that part says nothing, it looks back only to the start of the same clause (after the last ";", ":", " and ", " or ", "either", "both"), so another clause's "counting this one" cannot leak in. "not counting / excluding / other than this one" = does not count. A failing LLM tree -> the hand parser's tree if it passes the same guard (`hand:repair`), else the failing leaves become `unknown.*` (missing). The parser's own output goes through the same guard.
+  - `app/prompt.py`: B's 19:30 lines: "is equal to null" -> eq null; "something other than" -> neq (never not_in); never use the nearest window; include-current must match.
+  - `app/fallback_parser.py`: "had not been active / active for / was active" -> `event.customer.last_active_days`; cue words that forbid a silent `unknown.*` now also include days/active/opened/tonight (W-11 rule, W-16); "two things are both true:" group intro; "the payee is new to the customer".
+  - `tests/test_core_compile_guard.py` (new, A): (1) the guard flags none of the 303 hand-written expected trees in all corpora (no false positives) and catches all 4 snapping cases, with the parser giving the right keyword each time; (2) the compile policy with fake models (no network): which layer answers when OpenAI is fine / hangs / is down and the parser did / did not understand the text, all within the 6 s budget; (3) a snapped LLM tree is replaced by the parser's `unknown.*`.
+  - `logs/tasks-for-worker-b.md`: B-1 renamed to the watcher's W-13 holdout file `tests/rules_corpus_holdout.json`; status of B's reported bugs.
+- **Decisions:** keep LLM-first (B's hard set, effectively held out for the parser: parser 25/28 before today's fixes, LLM 27/28) with the deterministic guards after it; the guard only ever replaces an LLM leaf with the parser's tree or with "missing", never invents a keyword.
+- **Spec refs:** RL §1.6 items 4-5, RL §2 (windows and "the current event also counts"), RL §1.7.
+- **Tests:** `tests/test_rules_corpus.py` -> `rules_corpus.json: 19/19`, `rules_corpus_b.json: 86/86`, `rules_corpus_hard.json: 28/28`, `rules_corpus_wide.json: 171/171`, `corpus: 304/304 fallback`, offline compile OK, invented-keyword guard OK. `tests/test_core_compile_guard.py` -> 12/12 `compile guard/policy: OK`. `tests/test_rules_features.py` -> `features: 26/26`. Full LLM compile path on all 304 texts (OpenAI + guards, Gemini disabled, 8 at a time, about $0.60): `304/304` (2 repaired by the guard, 1 answered by the parser after OpenAI took > 4.5 s). Local replay on both servers: Night 0 `40/40`, CORE-ISO `77/77`, CORE-LEDGER `116/116`, CORE-ORDER `85/85`, CORE-RUSH `190/190`, duplicates identical on all.
+- **Deploy:** this push auto-deploys; live replay in the next entry.
+- **Problems / open questions:** none.
+- **Watcher items:** W-15 addressed (guard + test); W-16 addressed; W-13: holdout corpus requested from B (`logs/tasks-for-worker-b.md` B-1), compile order stays LLM -> guard -> parser until its result.
+- **Next:** live replay; holdout results from B.

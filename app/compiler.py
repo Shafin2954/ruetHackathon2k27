@@ -20,7 +20,7 @@ import time
 
 import httpx
 
-from .keywords import ALL_KEYWORDS
+from .keywords import ALL_KEYWORDS, FEATURES
 from .prompt import SYSTEM_PROMPT
 
 log = logging.getLogger("nightwatch.compiler")
@@ -287,6 +287,68 @@ def _bad_facts(c):
     return set()
 
 
+# W-15: an LLM "snaps" a window the table does not define to the nearest real keyword (20-minute card count ->
+# f.card_30m). RL §1.6 item 5: an undefined window is a missing fact. So every windowed f.* leaf must have its
+# "W minutes" in the text, and the include-current wording next to it must match the keyword's inc flag.
+INC_RE = re.compile(
+    r"(?:count(?:ing|ed|s)?|includ(?:ing|ed|es|e)?|together with|as well as|plus|along with) (?:this|the current)\b"
+    r"|\b(?:this|the current) (?:one|transfer|payment|event|cash-?out|mfs cash-?out|card payment|bill payment|login)"
+    r"(?: is| also)? (?:included|counted|counts|too|as well|also counts)|\balso counts\b")
+NEG_RE = re.compile(
+    r"\b(?:not|without|never)\s+(?:\w+\s+)?(?:count\w*|includ\w*)|n't (?:count|includ)\w*|\bexclud\w*|\bexcept\b"
+    r"|\b(?:other than|apart from|leaving out|but not) (?:this|the current)\b")
+
+
+def _inc_said(ctx):
+    """True / False if the context says the current event counts / does not count; None if it says nothing."""
+    if NEG_RE.search(ctx):
+        return False
+    if INC_RE.search(ctx):
+        return True
+    return None
+
+
+def _window_mismatch(text, c):
+    """Windowed f.* leaves whose window or include-current flag does not match the text."""
+    t = re.sub(r"\s+", " ", text.lower().replace("’", "'"))
+    bad = set()
+    for f in _leaf_facts(c):
+        spec = FEATURES.get(f)
+        if not spec or not spec["window"]:
+            continue
+        ok = False
+        for m in re.finditer(r"\b%d minutes?\b" % spec["window"], t):
+            rest = t[m.end():]
+            cut = re.search(r"\b\d+ minutes?\b|;|\.(?:\s|$)", rest)
+            post = rest[:cut.start() if cut else 200][:200]
+            said = _inc_said(post)
+            if said is None:                                 # look back to the start of this clause only
+                pre = t[:m.start()]
+                cuts = [pre.rfind(x) for x in (";", ":", ". ", " and ", " or ", "either ", "both ", "minutes before")]
+                pre = pre[max(cuts) + 1:] if max(cuts) >= 0 else pre
+                said = _inc_said(pre[-200:])
+            if bool(said) == spec["inc"]:
+                ok = True
+                break
+        if not ok:
+            bad.add(f)
+    return bad
+
+
+def _leaf_facts(c):
+    if isinstance(c, dict):
+        if "fact" in c:
+            return [c["fact"]]
+        out = []
+        for k in ("all", "any"):
+            for x in c.get(k, []):
+                out += _leaf_facts(x)
+        if "not" in c:
+            out += _leaf_facts(c["not"])
+        return out
+    return []
+
+
 def _rename_bad(c, bad):
     if isinstance(c, dict):
         if "fact" in c:
@@ -323,21 +385,28 @@ async def _compile_text(text, deadline):
             else:
                 res = await _llm_hedged(text, deadline, outcome, errors)
             if res is not None:
-                bad = _bad_facts(res["when"])
+                bad = _bad_facts(res["when"]) | _window_mismatch(text, res["when"])
                 if not bad:
                     return res
-                # the LLM made up a keyword name: the hand parser's tree wins if it understood the whole text
+                # the LLM made up a keyword name or snapped a window: the hand parser's tree wins if it understood
+                # the whole text and passes the same checks
                 hand = dict(hand_first) if hand_first is not None else None
-                if hand is not None and not _bad_facts(hand["when"]):
+                if hand is not None and not (_bad_facts(hand["when"]) | _window_mismatch(text, hand["when"])):
                     hand["source"] = "hand:repair"
-                    log.warning("LLM used unknown keywords %s; using the fallback parser's tree for %r", sorted(bad), text[:120])
+                    log.warning("LLM tree failed the keyword/window guard %s; using the fallback parser's tree for %r",
+                                sorted(bad), text[:120])
                     return hand
+                log.warning("LLM tree failed the keyword/window guard %s for %r; those leaves read a missing fact",
+                            sorted(bad), text[:120])
                 res["when"] = _rename_bad(res["when"], bad)      # same meaning (always missing), never echoed
                 return res
         except Exception as e:  # noqa: BLE001
             errors.append("llm: %s" % e)
     if hand_first is not None:
         res = dict(hand_first)
+        bad = _window_mismatch(text, res["when"])
+        if bad:
+            res["when"] = _rename_bad(res["when"], bad)
         res["source"] = "hand"
         log.warning("compiled by the fallback parser: %r (%s)", text[:120], errors)
         return res

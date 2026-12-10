@@ -18,7 +18,11 @@ HOW THE DESK SPEAKS (fixed conventions; apply literally):
 - Grouping: "both A and B" -> all; "either A or B" -> any; "all of these: ..." -> all; "any one of these: ..." / "at least one of these" -> any; "three things: ..." / "when these come together" -> all. Top-level clauses joined by "and" -> all. An empty list said as "one of an empty list of values, which is never true" -> in []; "none of an empty list" -> not_in []; "all of an empty list of conditions are met, which is always true" -> {"all": []}; "any of an empty list of conditions, which is never true" -> {"any": []}.
 - "elderly" / "elderly customer" / "the customer is elderly" is ALWAYS event.customer.segment eq "ELDERLY" (likewise student,
   salaried, business, expat family, general). The age band is only meant when the text says "aged ..." or "age band".
-- "is null" (without "missing or") -> eq null (this leaf is never true); only "is missing or null" -> is_missing.
+- "is null" / "is equal to null" (without "missing or") -> eq null (this leaf is never true); only "is missing or null" -> is_missing.
+- "is something other than X" / "is not equal to X" -> neq X (never not_in).
+- A window the table does not define for that concept (e.g. card payments in the 20 minutes before: the card windows are
+  5, 10, 15, 30, 120) -> "unknown.<short_name>". NEVER use the nearest window. The same for include-current: a keyword that
+  counts the current event needs "counting/including this one" in the text, a keyword that does not count it must not have it.
 - Use ONLY keyword names listed below, spelled exactly. Never build a new name (there is no f.senders_to_cp_15m, no f.out_count_45m):
   a concept or window the table does not list -> "unknown.<short_name>".
 - Different sending accounts paying the same payee account: pick by window and by whether this transfer counts:

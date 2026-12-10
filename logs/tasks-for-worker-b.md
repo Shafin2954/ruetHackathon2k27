@@ -5,11 +5,13 @@ and `tests/rules_corpus*.json`; do not edit `app/*`). Report every bug as want/g
 `logs/worker-b-rules.md` under a heading **"Bugs for worker A"**; A reads it after every pull and answers by bug number.
 Stop all new work at **21:30** (feature freeze); after that only report.
 
-Done so far (19:30): your corpus B is **86/86** with `RULES_LLM=off`, all corpora 276/276, LLM path 275/276 (1 equivalent),
-your feature tests 26/26. Thank you, the bug list in your 19:15 entry was exactly right and is fixed in 22b8536.
+Done so far (19:40): all corpora **304/304** with `RULES_LLM=off` (your hard set 28/28 too), full LLM compile path 304/304,
+your feature tests 26/26. Your 19:15 and 19:30 bug lists are fixed: parser bugs in 22b8536, window snapping by the W-15
+guard (`app/compiler.py` `_window_mismatch`, tested in `tests/test_core_compile_guard.py`), "had not been active" (W-16),
+and your prompt lines (elderly, "is equal to null", "something other than" -> neq, never the nearest window).
 
-## B-1. Corpus C, written blind (highest value)
-New file `tests/rules_corpus_c.json`, same format as corpus B. **Write it without reading `app/fallback_parser.py`**,
+## B-1. Held-out corpus, written blind (highest value; this is the watcher's W-13)
+New file `tests/rules_corpus_holdout.json`, same format as corpus B. **Write it without reading `app/fallback_parser.py`**,
 so it catches wordings the parser was not tuned for. Aim for 40+ texts. Each must follow RL §1.7 (digits, quoted values,
 outcome words, "keep checking the rest"/"don't check any further rules" always said), but vary everything else:
 - outcome first, last, or as its own sentence before or after the condition (never split into the middle of the
@@ -49,4 +51,4 @@ missing, never `event.*`, never unknown names; after a RULES_UPDATE that disable
 and steps 2/3 (frozen, insufficient funds) send `facts: {}`.
 
 ## B-4 (only if a key is available on your machine; team lead decides)
-`python -X utf8 tests/test_rules_corpus.py --llm` on corpus C. Budget: about $0.003 per text. Never against the live URL.
+`python -X utf8 tests/test_rules_corpus.py --llm` on the holdout corpus. Budget: about $0.003 per text. Never against the live URL.
