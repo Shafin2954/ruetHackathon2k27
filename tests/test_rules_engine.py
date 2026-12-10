@@ -145,13 +145,97 @@ def test_engine_facts_night():
     assert not fails, "\n".join(fails)
 
 
+# =============================================================== B-6 (logs/tasks-for-worker-b.md)
+R_CARD20 = ("If the same card was used for 2 or more card payments in the 20 minutes before this one, decline it as card "
+            "testing and keep checking the rest.")
+R_MULE = "If the amount is 1000 Taka or more, hold it for the analysts as mule activity and keep checking the rest."
+R_SES = "If the amount is 2000 Taka or more, hold it for the analysts as a social engineering scam and keep checking the rest."
+
+
+def card(seq, hhmm, amount=50):
+    return ev(seq, hhmm, "CARD_TXN", customer=cust("C-1"), account_id="A-1", amount=amount, card_id="K-1",
+              entry_mode="ONLINE", merchant={"id": "M-1", "category": "GROCERY", "country": "BD"})
+
+
+def cfg(rules):
+    return dict(CONFIG, rules={"version": "R-1", "default": DEFAULT, "rules": rules})
+
+
+async def b6_checks():
+    from app import compiler
+    fails = []
+    # (1) undefined window (card windows are 5/10/15/30, RL §2): never matches, nothing echoed in facts (PS §8.2)
+    n = Night("S-B6a", cfg([rule("R-C20", 10, R_CARD20)]))
+    await n.process(ev(1, "22:30", "SESSION_START", config=n.config), Night.prepare(ev(1, "22:30", "SESSION_START", config=n.config)))
+    for s, hhmm in ((2, "23:00"), (3, "23:01"), (4, "23:02")):
+        _, body = await n.process(card(s, hhmm))
+    if body.get("decision") != "APPROVE" or body.get("matched_rules") != [] or (body.get("facts") or {}) != {}:
+        fails.append("undefined 20-min card window: got %s %s facts=%r (want APPROVE, [], {})"
+                     % (body.get("decision"), body.get("matched_rules"), body.get("facts")))
+    tree = [r["when"] for r in n.rules]
+    leaf_facts = [str(t) for t in tree]
+    if any("f.card_30m" in x or "f.card_txn_15m" in x for x in leaf_facts):
+        fails.append("undefined 20-min window compiled to a real card feature: %r" % tree)
+
+    # (2) same text in two nights: compiled once (cache by exact text), identical tree
+    calls = {"n": 0}
+    orig = compiler._compile_and_cache
+
+    async def counting(text, deadline):
+        if text == R_MULE:
+            calls["n"] += 1
+        return await orig(text, deadline)
+    compiler._compile_and_cache = counting
+    compiler._cache.pop(R_MULE, None)
+    try:
+        trees = []
+        for sid in ("S-B6b", "S-B6c"):
+            nn = Night(sid, cfg([rule("R-M", 10, R_MULE)]))
+            st = ev(1, "22:30", "SESSION_START", config=nn.config)
+            st["session_id"] = sid
+            await nn.process(st, Night.prepare(st))
+            trees.append([(r["id"], r["when"], r["then"], r["stop"]) for r in nn.rules])
+    finally:
+        compiler._compile_and_cache = orig
+    if calls["n"] != 1:
+        fails.append("same text in two nights compiled %d times (want 1, cached)" % calls["n"])
+    if trees[0] != trees[1]:
+        fails.append("same text in two nights gave different trees: %r vs %r" % trees)
+
+    # (3) a RULES_UPDATE that only swaps priorities swaps the evaluation order of matched_rules and reason_codes
+    n = Night("S-B6d", cfg([rule("R-M", 10, R_MULE), rule("R-S", 20, R_SES)]))
+    st = ev(1, "22:30", "SESSION_START", config=n.config)
+    await n.process(st, Night.prepare(st))
+    _, b1 = await n.process(transfer(2, "23:00", "A-1", "C-1", 3000))
+    up = ev(3, "23:05", "RULES_UPDATE", rules={"version": "R-2", "default": DEFAULT,
+                                              "rules": [rule("R-M", 20, R_MULE), rule("R-S", 10, R_SES)]})
+    await n.process(up, Night.prepare(up))
+    _, b2 = await n.process(transfer(4, "23:10", "A-1", "C-1", 3000))
+    want1 = ("HOLD", ["MULE_ACTIVITY", "SOCIAL_ENGINEERING_SCAM"], ["R-M", "R-S"])
+    want2 = ("HOLD", ["SOCIAL_ENGINEERING_SCAM", "MULE_ACTIVITY"], ["R-S", "R-M"])
+    for b, w, what in ((b1, want1, "before update"), (b2, want2, "after priority swap")):
+        got = (b["decision"], b["reason_codes"], b["matched_rules"])
+        if got != w:
+            fails.append("%s: got %r, want %r" % (what, got, w))
+    if b2.get("balance_after") != 94000:
+        fails.append("two HOLDs of 3000 from 100000: balance_after %r, want 94000" % b2.get("balance_after"))
+    return fails
+
+
+def test_engine_b6():
+    fails = asyncio.run(b6_checks())
+    assert not fails, "\n".join(fails)
+
+
 if __name__ == "__main__":
     try:
         fails, checks = asyncio.run(run_night())
+        b6 = asyncio.run(b6_checks())
     except Exception:  # noqa: BLE001
         traceback.print_exc()
         sys.exit(1)
-    for f in fails:
+    for f in fails + b6:
         print("FAIL", f)
     print("engine facts night: %d/%d checks passed" % (checks - len(fails), checks))
-    sys.exit(1 if fails else 0)
+    print("engine B-6 checks (undefined window, compile cache, priority swap): %s" % ("OK" if not b6 else "FAIL (%d)" % len(b6)))
+    sys.exit(1 if fails or b6 else 0)

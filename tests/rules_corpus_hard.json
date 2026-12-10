@@ -533,5 +533,42 @@
   "freeze": false,
   "stop": false,
   "note": "W-15 guard: include-only feature, NO inclusion wording"
+ },
+ {
+  "text": "If it is not the case that the merchant's rating is less than 2, approve it with no fraud reason and keep checking the rest.",
+  "when": {
+   "not": {
+    "fact": "unknown.merchant_rating",
+    "op": "lt",
+    "value": 2
+   }
+  },
+  "decision": "APPROVE",
+  "reason": "NONE",
+  "freeze": false,
+  "stop": false,
+  "note": "undefined concept under not: not(missing) is TRUE, so None (never matches) is NOT equivalent"
+ },
+ {
+  "text": "If either the payee's risk score is 80 or more or the amount is 100000 Taka or more, hold it for the analysts as mule activity and keep checking the rest.",
+  "when": {
+   "any": [
+    {
+     "fact": "unknown.payee_risk_score",
+     "op": "gte",
+     "value": 80
+    },
+    {
+     "fact": "event.amount",
+     "op": "gte",
+     "value": 100000
+    }
+   ]
+  },
+  "decision": "HOLD",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "undefined concept in an either: the amount branch must still match; None loses it"
  }
 ]

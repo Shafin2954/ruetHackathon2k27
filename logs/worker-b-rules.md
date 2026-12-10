@@ -4,13 +4,13 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** tests only. B-1..B-4 done. W-15 verified with the LLM; **found a W-15 regression (BUG-G1, BLOCKER) below.**
-- **Unit tests:** features 30/30, engine facts night 65/65
-- **Offline (RULES_LLM=off, e0681b1):** raw parser 380/397; **compile path 384/397**; compile path never worse than parser: **FAIL (6) = BUG-G1**
-- **LLM path with W-15 (e0681b1):** hard 28/28 (was 27), corpus C 46/46 (was 40), held-out 47/47 earlier
-- **OpenAI credit used by B:** about $0.66 at pessimistic prices (cap $1; the rest is for the graders)
-- **Next 3 steps:** 1) re-run offline + `--llm --only rules_corpus_hard.json` (~$0.05) after A fixes BUG-G1 2) then stop spending credit 3) stop new work at 21:30
-- **Blockers / questions:** A: BUG-G1 (the W-15 guard rejects correct trees on BOTH paths)
+- **Phase:** tests only. B-1..B-7 done. BUG-G1 verified fixed (5dba87d). **No more OpenAI spending by B.**
+- **Unit tests:** features 30/30, engine facts night 65/65, engine B-6 checks OK, A's compile guard/policy OK on all B files
+- **Offline (5dba87d):** corpus 400/405, compile path 400/405, never worse than the parser: OK
+- **LLM path (5dba87d):** hard 34/34 (all answered by OpenAI, no repair)
+- **OpenAI credit used by B:** about $0.71 at pessimistic prices, final. Remaining credit is for the graders.
+- **Next 3 steps:** 1) re-run offline tests after A's next push 2) only report from 21:30 3) final log entry before 21:55
+- **Blockers / questions:** A: BUG-H1 (undefined concept under not/either) and README items R-1..R-3 below
 <!-- STATUS:END -->
 
 ---
@@ -104,3 +104,22 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 - **Still open from earlier:** W-17 (BUG-C2 family), BUG-C5 parser None cases, held-out parser misses.
 - **Watcher items:** W-15 (verified on the LLM path for its target cases; regression BUG-G1 opened here), W-17.
 - **Next:** re-run offline + the hard set with --llm once BUG-G1 is fixed (~$0.05), then stop spending credit.
+
+### [19:44 BST] B-5 re-check of 5dba87d (BUG-G1 fixed), B-6 engine checks, B-7 read-through
+- **Goal:** tasks B-5, B-6, B-7 from `logs/tasks-for-worker-b.md`.
+- **Changes:** `tests/test_rules_engine.py` (B-6): an undefined window ("card payments in the 20 minutes before") never matches and puts nothing into `facts`; the same rule text in two nights is compiled once (counted through `compiler._compile_and_cache`) and gives identical trees; a RULES_UPDATE that only swaps priorities swaps `matched_rules` and `reason_codes` (HOLD [MULE_ACTIVITY, SOCIAL_ENGINEERING_SCAM] -> [SOCIAL_ENGINEERING_SCAM, MULE_ACTIVITY]) and two HOLDs reserve 6000. `tests/rules_corpus_hard.json` +2 (36): undefined concept under "it is not the case that" and inside an "either … or".
+- **Decisions:** none new.
+- **Spec refs:** RL §1.2 (priority order), §1.3 (not / any), §1.6 item 5, PS §8.2, §10.2.
+- **Tests (B-5, all offline on 5dba87d):** `tests/test_rules_corpus.py` -> `corpus: 400/405 fallback`, `compile path with RULES_LLM=off: 400/405`, `never worse than the fallback parser: OK` (**BUG-G1 fixed**: hard 34/34 on the compile path, was 29/34); `tests/test_core_compile_guard.py` -> `compile guard/policy: OK` with all B corpora; `features: 30/30`; `engine facts night: 65/65`, `engine B-6 checks: OK`. LLM (final B run): `--llm --only rules_corpus_hard.json` -> `openai: 34 calls ... $0.045`, `34/34 llm`, all 34 answered by OpenAI directly.
+- **Deploy:** not deployed (tests and log only).
+
+#### Bugs for worker A
+- **BUG-H1 (HIGH, parser, only with the LLM down):** W-17 makes the parser return None for a whole rule that mentions an undefined concept. The 19:46 entry says this equals `unknown.*` for a one-leaf rule, which is right, but under `not` or inside `any` they differ: "If it is not the case that the merchant's rating is less than 2, …" wants `not(unknown lt 2)` = always TRUE (RL §1.4 box), None never matches; "If either the payee's risk score is 80 or more or the amount is 100000 Taka or more, …" wants `any[unknown, amount gte 100000]`, None loses the amount branch. Both in `tests/rules_corpus_hard.json`. Suggested fix: when the subject has NO table field phrase at all (only an owner word like merchant/payee/device + an undefined noun like rating/risk score/trust level), emit `unknown.*` for that leaf, keep None only for subjects that look like a real keyword but don't parse.
+- **R-1 (README "Rules" bullet is out of date):** it says "(1) an LLM (OpenAI gpt-5.4-mini, Gemini flash-lite raced in after 2.5 s or on error)". Since 19:33 (`_compile_text`): the hand parser runs first; if it read the text, OpenAI runs alone (PRIMARY_ALONE_S 4.5 s) and the parser's tree is used on error/timeout, no Gemini; Gemini is raced in only when the parser could not read the text.
+- **R-2 (README misses the W-15/W-18 guard):** the deterministic window / include-current check after the LLM (and on the parser's tree) is the main reason the LLM path is 34/34 on the hard set; worth one line in "Rules" and in the video.
+- **R-3 (README wording):** "Results are cached by exact text, so the same night always gets the same trees" is true within one process; after a restart the LLM may return a different tree for the same text (measured 19:20-19:25: "the customer is elderly" -> segment vs age band, "is equal to null" -> eq vs is_missing on different runs; prompt lines now pin both). Suggest "within one process". Also "stored (including 422s)": we never answer 422 (next bullet), so drop it or say "would be".
+- **R-4 (README detail that affects grading):** `evaluator.combine()` also drops NONE and removes duplicate reason codes; the README only says "reason codes of matched rules in evaluation order".
+- **R-5 (log accuracy, 19:40 entry):** "the guard flags none of the 303 hand-written expected trees in all corpora (no false positives)" covered the 4 corpora of that moment; the held-out file (pushed ~19:30) already had a false positive (BUG-G1). Fixed in 5dba87d; the 19:46 entry's 402-tree check covers it. Only matters if the video quotes the 19:40 numbers.
+- **Checked and correct:** README concurrency claim (`Night._money` has no await; only SESSION_START / RULES_UPDATE await the compile), ledger, idempotency fingerprint, multi-rule combination (strictest wins), "never 422" (RL §1.8).
+- **Watcher items:** W-18 verified (BUG-G1 fixed), W-17 (BUG-H1 is its edge case).
+- **Next:** offline re-check after A's next push; only reports after 21:30.
