@@ -89,10 +89,25 @@ async def decide(request: Request):
     return JSONResponse(body, status_code=status)
 
 
+async def _self_ping():
+    """Render Free spins a service down after 15 minutes without inbound traffic, and a cold start (~30 s+) would miss the
+    8 s limit. Requesting our own public URL goes through Render's proxy, so it counts as inbound traffic: a built-in
+    pinger in addition to the external monitor. RENDER_EXTERNAL_URL is set by Render; locally nothing happens."""
+    url = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
+    if not url.startswith("https://"):
+        return
+    try:
+        await compiler._client_get().get(url + "/health", timeout=10)
+    except Exception as e:  # noqa: BLE001
+        log.warning("self-ping failed: %s", e)
+
+
 async def _keep_warm():
-    """Re-open the Gemini connection every 3 minutes so a night's first compile never pays the TLS handshake."""
+    """Every 3 minutes: re-open the LLM connections (a night's first compile never pays the TLS handshake) and ping
+    our own public /health (keeps the free instance awake)."""
     while True:
         await compiler.warmup()
+        await _self_ping()
         await asyncio.sleep(180)
 
 

@@ -13,7 +13,7 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Broken / missing:** nothing known
 - **Work for worker B:** `logs/tasks-for-worker-b.md` (blind corpus C, feature edge cases, engine-level facts test); B reports bugs in `logs/worker-b-rules.md` under "Bugs for worker A"
 - **Next 3 steps:** 1) live replay of this deploy 2) fix whatever B/QA/watcher report 3) feature freeze 21:30, final live replay, FINAL status
-- **Blockers / questions for team lead:** (a) uptime pinger on `/health` every 5 min (guide given in chat): please confirm it is set; (b) optional (W-09): Render -> `night-watch-sh54` -> Settings -> Build Filters -> Ignored paths `*.md`, `logs/**`, `docs/**`, `tests/**`, `tools/**`
+- **Blockers / questions for team lead:** (a) external uptime pinger on `/health` every 5 min (guide given in chat): please confirm it is set (the service now also pings itself every 3 min, see 19:50 entry, but an external monitor is the real guarantee); (b) optional (W-09): Render -> `night-watch-sh54` -> Settings -> Build Filters -> Ignored paths `*.md`, `logs/**`, `docs/**`, `tests/**`, `tools/**`
 <!-- STATUS:END -->
 
 ---
@@ -237,3 +237,14 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** none.
 - **Watcher items:** W-17 addressed; W-18 addressed (nearest-window assignment + parenthesis drop, and `tests/test_core_compile_guard.py` is now in my pre-push routine together with the corpus test and both replays); W-15 completed (include-only policy); W-16 verified by B's holdout; W-13 answered: on B's blind holdout the parser alone is 46/47 after fixes (40/47 before them), the LLM path with guards 47/47, so the order stays LLM -> guards -> parser.
 - **Next:** live replay; B-5..B-7 results; feature freeze 21:30.
+
+### [19:50 BST] Built-in self-ping against Render Free spin-down
+- **Goal:** the external uptime monitor is not confirmed yet. Render Free spins a service down after 15 minutes without inbound traffic; a cold start (~30 s+) on the graders' first request would miss the 8 s limit and lose nothing else only because state is empty then.
+- **Changes:** `app/main.py`: `_self_ping()` GETs our own public `RENDER_EXTERNAL_URL/health` (env var set by Render itself; locally it is unset and nothing happens). It runs in the existing 3-minute `_keep_warm` loop, after the LLM connection warm-up. The request goes out to the internet and back in through Render's proxy, so it counts as inbound traffic.
+- **Decisions:** keep it in addition to the external monitor, not instead of it: if the instance is ever restarted or stopped by Render, only an outside pinger wakes it up again.
+- **Spec refs:** AGENTS.md hard rule 2 (stay up 22:00 10 Dec - 22:00 12 Dec); PS (8 s per request).
+- **Tests:** one-off `_self_ping()` with `RENDER_EXTERNAL_URL=https://night-watch-sh54.onrender.com` from this machine -> `GET https://night-watch-sh54.onrender.com/health "HTTP/1.1 200 OK"`. Local replay (LLM on) after the change: Night 0 `40/40`, CORE-ISO `77/77`, CORE-LEDGER `116/116`, CORE-ORDER `85/85`, CORE-RUSH `190/190`.
+- **Deploy:** this push auto-deploys; it also carries 5dba87d. Live replay in the next entry.
+- **Problems / open questions:** team lead: please still confirm the external monitor (status block).
+- **Watcher items:** none.
+- **Next:** live replay on this deploy.
