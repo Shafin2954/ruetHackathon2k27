@@ -69,9 +69,11 @@ Key design points (details and spec references in [`log.md`](log.md)):
   Results are cached by exact text within the process, so one night always gets the same trees (after a restart the LLM is
   asked again; the guards and pinned prompt lines keep the known ambiguous phrasings stable). Compilation of a
   SESSION_START / RULES_UPDATE starts the moment it arrives, before its seq's turn, to stay far below the 8 s limit.
-- **Multi-rule combination** (not stated explicitly in the pack): strictest decision wins (DECLINE > HOLD > APPROVE),
-  reason codes of the matched rules in evaluation order with duplicates removed and `NONE` dropped (`["NONE"]` if nothing is
-  left); no match gives the ruleset default. One function: `evaluator.combine()`.
+- **Multi-rule combination** (not in the pack; organizer clarification on Discord, 10 Dec 20:31): the strictest matched
+  decision wins (DECLINE > HOLD > APPROVE); `reason_codes` holds only the reasons of matched rules whose decision IS the
+  winning decision, in evaluation order, duplicates removed, `NONE` dropped (`["NONE"]` if nothing is left);
+  `matched_rules` still lists every matched rule; no match gives the ruleset default. One function: `evaluator.combine()`,
+  tested in `tests/test_core_combine.py`.
 
 ## Run locally
 

@@ -6,7 +6,7 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 ## Current status
 - **Phase:** core done; rules: hand parser first -> OpenAI gpt-5.4-mini (Gemini flash-lite only if the parser cannot read the text) -> deterministic guards (invented keyword, window / include-current) -> parser tree or `unknown.*`; parser alone 458/458 on all corpora
 - **Live URL:** https://night-watch-sh54.onrender.com  (Render Free, Singapore, service `night-watch-sh54`, auto-deploy from `main`)
-- **Last replay (local, 20:32, both `RULES_LLM=off` and LLM on):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all
+- **Last replay (local, 20:48, both `RULES_LLM=off` and LLM on, + QA-REALISTIC-RULES 101/101):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all
 - **Last replay (live, 20:34, 7878fe2):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all; max latency 1.8 s
 - **Rule corpora (545 texts, 11 files):** compile path with LLM off `540/545` (5 None, no wrong trees); blind holdout2 `25/26`; LLM path with guards: blind F + G `61/61`, hard + D + E `89/89`, C + holdout `93/93`; guard flags 0 expected trees; B's features `30/30`, engine `65/65`, realistic night H `84/84`, B-6 OK
 - **Working:** everything in PS §5-§10 + rule compile with three layers
@@ -398,3 +398,18 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** none.
 - **Watcher items:** W-24 complete.
 - **Next:** final live replay and FINAL status by 21:50.
+
+### [20:48 BST] W-25: reason_codes only from matched rules with the winning decision (organizer clarification)
+- **Goal:** W-25 (BLOCKER): organizer clarification on Discord at 20:31, relayed by the team lead: "reason_codes contains reasons only from matched rules whose decision is the winning rule-engine decision, not from every matched rule." The same clarification confirms strictest-wins and that a duplicate may differ only in received_at (both already so).
+- **Changes:**
+  - `app/evaluator.py` `combine()`: the reasons loop skips matched rules whose decision is not the winning decision; evaluation order, dedup, NONE dropped, `["NONE"]` if empty all unchanged; `matched_rules` still lists every matched rule; docstring updated.
+  - New `tests/test_core_combine.py` (10 cases): HOLD ATO + DECLINE CARD_TESTING -> `DECLINE ["CARD_TESTING"]`, reverse order, two DECLINE reasons in order with a HOLD between, duplicates, winning rules only NONE -> `["NONE"]`, APPROVE+reason loses to HOLD, non-matching rules, stop, default.
+  - `README.md` "Multi-rule combination" rewritten with the clarification.
+  - `logs/tasks-for-worker-b.md` B-9: two expectations in B's `tests/test_rules_engine.py` `combo_checks()` assert the old behaviour ("priority tie by code point", "hold then decline+freeze": both now `["ACCOUNT_TAKEOVER"]`).
+- **Decisions:** checked first that nothing official contradicts it: Night 0 and every night in `tests/core_nights` and `tests/nights` have no delivery with two matched rules, so no expected answer changes. The pack itself does not state the combination (README already said so), so the organizer's clarification is the authority.
+- **Spec refs:** PS §10.2 step 4-5; RL §1.2; organizer clarification 10 Dec 20:31.
+- **Tests:** `tests/test_core_combine.py` -> `combine (W-25): 10/10`. `tests/test_rules_features.py` -> `30/30`. `tests/test_rules_engine.py` -> facts `65/65`, B-6 OK, night H `84/84`, combination edges `FAIL (2)` = exactly the two old-behaviour expectations handed to B (B-9). Corpus `540/545`, guard/policy OK. Local replay (20:48) on `RULES_LLM=off` and LLM servers: Night 0 `40/40`, CORE-ISO `77/77`, CORE-LEDGER `116/116`, CORE-ORDER `85/85`, CORE-RUSH `190/190`, QA-REALISTIC-RULES `101/101`, duplicates identical on all.
+- **Deploy:** this push auto-deploys now (watcher asked not to hold a scoring change); it also carries the held README Team commits. Live replay next.
+- **Problems / open questions:** none.
+- **Watcher items:** W-25 addressed.
+- **Next:** live replay; FINAL by 21:50.

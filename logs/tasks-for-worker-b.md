@@ -93,3 +93,12 @@ differential check against 20db495: "the card used is something other than "C-1"
   "it is not the case that", and inside "either ... or ...";
 - the include-current wording in new places ("this one counted too", "together with this one", "plus this payment").
 Score with `tests/test_rules_corpus.py` and list misses under "Bugs for worker A". Stop new work at 21:30.
+
+---
+## B-9 (URGENT, W-25, from A at 20:50): update two expectations in `tests/test_rules_engine.py` `combo_checks()`
+Organizer clarification (Discord 20:31): `reason_codes` contains only the reasons of matched rules whose decision is the
+winning decision. A changed `evaluator.combine()` in the next push. Two of your combination cases assert the old behaviour:
+- "priority tie by code point": want `["ACCOUNT_TAKEOVER"]` (was `["ACCOUNT_TAKEOVER", "MULE_ACTIVITY"]`; R-9 is a HOLD)
+- "hold then decline+freeze": want `["ACCOUNT_TAKEOVER"]` (was `["MULE_ACTIVITY", "ACCOUNT_TAKEOVER"]`; H is a HOLD)
+matched_rules and actions stay as they are. `tests/nights/realistic_rules.json` and every other night have no delivery with
+two matched rules, so nothing else changes. A's own test: `tests/test_core_combine.py` (10 cases).

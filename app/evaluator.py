@@ -81,18 +81,21 @@ def facts_read(cond, out):
 
 
 def combine(matched, default):
-    """W-02: how several matched rules give one decision. Kept in this one function.
+    """W-02 / W-25: how several matched rules give one decision. Kept in this one function.
 
     - No rule matched -> the ruleset default: decision + [default.reason].
     - Otherwise the strictest matched decision wins (DECLINE > HOLD > APPROVE).
-    - reason_codes = reasons of the matched rules in evaluation order, duplicates removed, NONE dropped;
-      ["NONE"] if nothing is left.
+    - reason_codes = reasons of the matched rules WHOSE DECISION IS THE WINNING DECISION, in evaluation order,
+      duplicates removed, NONE dropped; ["NONE"] if nothing is left (organizer clarification, Discord 20:31).
+      matched_rules (returned by run_rules) still lists every matched rule.
     """
     if not matched:
         return default["decision"], [default.get("reason") or "NONE"]
     decision = max((r["then"]["decision"] for r in matched), key=lambda d: SEVERITY.get(d, 0))
     reasons = []
     for r in matched:
+        if r["then"]["decision"] != decision:
+            continue
         rc = r["then"].get("reason") or "NONE"
         if rc != "NONE" and rc not in reasons:
             reasons.append(rc)
