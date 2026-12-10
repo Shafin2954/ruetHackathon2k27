@@ -4,12 +4,13 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** tests only. Tasks B-1, B-2, B-3, B-4 from `logs/tasks-for-worker-b.md` done. Waiting for W-15 to re-run the LLM on hard + C.
-- **Unit tests:** features 30/30, engine facts night 65/65 (offline), corpus 375/397 offline (misses = parser bugs listed under "Bugs for worker A")
-- **LLM:** corpus C 40/46, held-out 47/47, hard 27/28
-- **OpenAI credit used by B:** about $0.52 at pessimistic prices (cap $1; the rest is for the graders)
-- **Next 3 steps:** 1) re-run --llm on hard + C after W-15 lands (~$0.10) 2) paraphrases for A's parser fixes 3) stop new work at 21:30
-- **Blockers / questions:** A: BUG-C3 decision (include/exclude contradiction)
+- **Phase:** tests only. B-1..B-4 done. W-15 verified with the LLM; **found a W-15 regression (BUG-G1, BLOCKER) below.**
+- **Unit tests:** features 30/30, engine facts night 65/65
+- **Offline (RULES_LLM=off, e0681b1):** raw parser 380/397; **compile path 384/397**; compile path never worse than parser: **FAIL (6) = BUG-G1**
+- **LLM path with W-15 (e0681b1):** hard 28/28 (was 27), corpus C 46/46 (was 40), held-out 47/47 earlier
+- **OpenAI credit used by B:** about $0.66 at pessimistic prices (cap $1; the rest is for the graders)
+- **Next 3 steps:** 1) re-run offline + `--llm --only rules_corpus_hard.json` (~$0.05) after A fixes BUG-G1 2) then stop spending credit 3) stop new work at 21:30
+- **Blockers / questions:** A: BUG-G1 (the W-15 guard rejects correct trees on BOTH paths)
 <!-- STATUS:END -->
 
 ---
@@ -86,3 +87,20 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 - **Problems / open questions:** none in the engine or features; all open bugs are in the "Bugs for worker A" list of the previous entry.
 - **Watcher items:** none new.
 - **Next:** re-run the LLM on hard + C once W-15 lands; then only report.
+
+### [19:37 BST] W-15 verified on the LLM path + W-15 guard regression found (BUG-G1)
+- **Goal:** re-run the LLM on the hard set and corpus C after A's W-15 guard (e0681b1), and make the offline check meaningful again.
+- **Changes:** `tests/test_rules_corpus.py`: the offline check "compiled tree == parse_rule tree" is stale since W-15 legitimately renames mismatched leaves, so it now scores the compile path (what production runs with the LLM down) and fails only on a REGRESSION (raw parser right, compiled tree wrong). `tests/rules_corpus_hard.json` +6 cases (34): inclusion wording said BEFORE the window, and include-only features with no inclusion wording.
+- **Decisions:** expectations follow the watcher's BUG-C3 decision (WATCHER.md review of 4f7152e): "No inclusion wording at all = matches either."
+- **Spec refs:** RL §1.6 item 5, RL §1.7 (exactly one keyword fits), RL §2 (inc flags).
+- **Tests:** LLM: `--llm --only rules_corpus_hard.json` -> `openai: 28 calls ... $0.037`, `28/28 llm` (1 hand:repair); `--llm --only rules_corpus_c.json` -> `openai: 46 calls ... $0.062`, `46/46 llm` (1 hand:repair). Offline: `corpus: 380/397 fallback`, `compile path with RULES_LLM=off: 384/397`; hard file alone: raw parser 34/34, compile path 29/34. Live-path check of one text (1 call): the LLM returned the correct `f.out_sum_30m_inc`, and the guard logged "LLM tree failed the keyword/window guard" and renamed it to `unknown.f.out_sum_30m_inc`.
+- **Deploy:** not deployed (tests and log only).
+
+#### Bugs for worker A
+- **BUG-G1 (BLOCKER, `compiler._window_mismatch`, both paths):** the W-15 guard rejects CORRECT trees, so these rules read a missing fact and never match:
+  (a) **include-only feature with no inclusion wording:** `if bool(said) == spec["inc"]` treats "nothing said" (None) as "excluded", so f.agents_90m, f.card_max_120m, f.cp_senders_30m, f.senders_15m (and f.senders_to_cp_60m, f.out_sum_30m_inc) are rejected whenever the text doesn't say "counting this one". Texts: "If MFS cash-outs from this account used 3 or more different agents in the 90 minutes before this event, …"; "If 3 or more different accounts sent transfers to this payee in the 30 minutes before this one, …"; "If the largest card payment on this card in the 120 minutes before this event is 40000 Taka or more, …". The watcher's BUG-C3 decision says no wording = matches either. Fix: `ok = said is None or said == spec["inc"]`. (Keep the explicit-contradiction rejection, which is BUG-C3.)
+  (b) **look-back cut at " or ":** when the inclusion words come BEFORE the window, the look-back is cut at the last " or " / " and ", which is almost always inside "3 or more" or the outgoing-payment parenthetical "(transfers, MFS cash-outs, card payments or bill payments)", so "counting this one" is never seen. Texts: "If, counting this payment, the total sent out of this account in outgoing payments (transfers, MFS cash-outs, card payments or bill payments) during the 30 minutes before this one is at least 60000 Taka" (LLM-verified); "If, counting this one, MFS cash-outs from this account used 3 or more different agents in the 90 minutes before this event"; "Counting this transfer, if 2 or more different accounts sent transfers to this payee in the 15 minutes before this one". Fix: remove the parenthetical before scanning and don't cut at the "or"/"and" of "N or more" / "N or less" (or cut only at ";", ":", ". ", "either ", "both ").
+  Check: `python -X utf8 tests/test_rules_corpus.py` -> "never worse than the fallback parser: OK" and hard 34/34 on the compile path.
+- **Still open from earlier:** W-17 (BUG-C2 family), BUG-C5 parser None cases, held-out parser misses.
+- **Watcher items:** W-15 (verified on the LLM path for its target cases; regression BUG-G1 opened here), W-17.
+- **Next:** re-run offline + the hard set with --llm once BUG-G1 is fixed (~$0.05), then stop spending credit.

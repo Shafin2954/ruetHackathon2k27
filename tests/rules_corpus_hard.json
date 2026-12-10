@@ -455,5 +455,83 @@
   "freeze": true,
   "stop": true,
   "note": "freeze + stop"
+ },
+ {
+  "text": "If, counting this one, MFS cash-outs from this account used 3 or more different agents in the 90 minutes before this event, decline it as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "f.agents_90m",
+   "op": "gte",
+   "value": 3
+  },
+  "decision": "DECLINE",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "W-15 guard: inclusion said BEFORE the window with '3 or more' between"
+ },
+ {
+  "text": "Counting this transfer, if 2 or more different accounts sent transfers to this payee in the 15 minutes before this one, hold it for the analysts as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "f.senders_15m",
+   "op": "gte",
+   "value": 2
+  },
+  "decision": "HOLD",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "W-15 guard: inclusion said first, '2 or more' between"
+ },
+ {
+  "text": "If, including this one, the largest card payment on this card in the 120 minutes before this event is 40000 Taka or more, hold it for the analysts as card testing and keep checking the rest.",
+  "when": {
+   "fact": "f.card_max_120m",
+   "op": "gte",
+   "value": 40000
+  },
+  "decision": "HOLD",
+  "reason": "CARD_TESTING",
+  "freeze": false,
+  "stop": false,
+  "note": "W-15 guard: inclusion said before the window"
+ },
+ {
+  "text": "If MFS cash-outs from this account used 3 or more different agents in the 90 minutes before this event, decline it as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "f.agents_90m",
+   "op": "gte",
+   "value": 3
+  },
+  "decision": "DECLINE",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "W-15 guard: include-only feature, NO inclusion wording (watcher: matches either)"
+ },
+ {
+  "text": "If 3 or more different accounts sent transfers to this payee in the 30 minutes before this one, decline it as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "f.cp_senders_30m",
+   "op": "gte",
+   "value": 3
+  },
+  "decision": "DECLINE",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "W-15 guard: include-only feature, NO inclusion wording"
+ },
+ {
+  "text": "If the largest card payment on this card in the 120 minutes before this event is 40000 Taka or more, hold it for the analysts as card testing and keep checking the rest.",
+  "when": {
+   "fact": "f.card_max_120m",
+   "op": "gte",
+   "value": 40000
+  },
+  "decision": "HOLD",
+  "reason": "CARD_TESTING",
+  "freeze": false,
+  "stop": false,
+  "note": "W-15 guard: include-only feature, NO inclusion wording"
  }
 ]

@@ -163,14 +163,22 @@ def main():
         print("  %s: %d/%d" % (f, a, b))
     print("corpus: %d/%d %s (%.1fs)" % (ok, len(CORPUS), "llm" if "--llm" in sys.argv else "fallback", dt))
     if "--llm" not in sys.argv:
-        bad = 0
-        for i, r, c in zip(CORPUS, res, asyncio.run(run_offline_compile())):
+        # B (after W-15): the compile path may now legitimately CHANGE the parser's tree (window / include-current guard
+        # renames a mismatched leaf to unknown.*), so "same tree as parse_rule" is no longer the invariant. Score the
+        # compile path itself (what production runs with the LLM down) and fail only on a REGRESSION: the raw parser
+        # tree is right but the compiled tree is wrong (or not from the hand parser).
+        bad, comp_ok, comp = 0, 0, asyncio.run(run_offline_compile())
+        for i, r, c in zip(CORPUS, res, comp):
+            comp_ok += check(i, c)
             if r is None:
                 continue
-            if c is None or c.get("source") != "hand" or norm(c["when"]) != norm(r["when"]):
+            if c is None or not str(c.get("source", "")).startswith("hand") or (check(i, r) and not check(i, c)):
                 bad += 1
-                print("OFFLINE COMPILE MISMATCH:", i["text"][:100])
-        print("compile with RULES_LLM=off goes through the fallback parser: %s" % ("OK" if bad == 0 else "FAIL (%d)" % bad))
+                print("OFFLINE COMPILE REGRESSION [%s] %s:" % (i["_file"], i.get("note", "")), i["text"][:100])
+                print("   parser: ", norm(r["when"]))
+                print("   compile:", norm(c["when"]) if c else None, (c or {}).get("source"))
+        print("compile path with RULES_LLM=off: %d/%d" % (comp_ok, len(CORPUS)))
+        print("compile with RULES_LLM=off never worse than the fallback parser: %s" % ("OK" if bad == 0 else "FAIL (%d)" % bad))
         # an LLM tree with a made-up keyword is detected and renamed to unknown.* (always missing, never echoed)
         t = {"all": [{"fact": "f.senders_to_cp_15m", "op": "gte", "value": 3}, {"not": {"fact": "event.amount", "op": "gt", "value": 1}}]}
         guard = compiler._bad_facts(t) == {"f.senders_to_cp_15m"} and \
