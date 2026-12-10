@@ -6,7 +6,7 @@ Owner: teammate 3 (see `docs/TEAM.md`). **20:28 BST: teammate 3 had made no comm
 ## Current status
 - **Owner now:** worker B (teammate 2) acting as QA since 20:28 BST
 - **Live URL:** https://night-watch-sh54.onrender.com, `/health` 200 in 0.33 s at 20:26
-- **Last live replay (20:28, `--dup`):** P-03 40/40, CORE-ISO 77/77, CORE-LEDGER 116/116, CORE-ORDER 85/85, CORE-RUSH 190/190, QA-REALISTIC-RULES 101/101; duplicates identical on all; max latency 2.2 s
+- **Last live replay (21:00, `--dup`, code 9889729 = W-25):** P-03 40/40, CORE-ISO 77/77, CORE-LEDGER 116/116, CORE-ORDER 85/85, CORE-RUSH 190/190, QA-REALISTIC-RULES 116/116; duplicates identical on all; max latency 2.2 s
 - **External uptime monitor:** NOT confirmed (blocker below)
 - **Next:** live replay every ~30 min until 21:45 (21:00, 21:45); refresh the ⟳ numbers in `docs/VIDEO_SCRIPT.md` at 21:45
 - **Blockers / questions for team lead:** create (or confirm) the external monitor: UptimeRobot or cron-job.org, HTTP GET `https://night-watch-sh54.onrender.com/health` every 5 min, running until 12 Dec 22:00. A human must do this (AGENTS.md §6: agents never create accounts). The built-in self-ping cannot wake a stopped instance (WATCHER.md review of 1549b3f).
@@ -52,3 +52,13 @@ Owner: teammate 3 (see `docs/TEAM.md`). **20:28 BST: teammate 3 had made no comm
 - **Deploy:** not deployed.
 - **Problems / open questions:** none.
 - **Next:** live replay 21:00 (expect QA night 1 check red if W-25 is not deployed yet).
+
+### [21:01 BST] Live replay 21:00: every night 100%, W-25 live
+- **Goal:** scheduled QA live check (GUIDE.md §6b, every ~30 min).
+- **Changes:** none (log only).
+- **Decisions:** none.
+- **Spec refs:** PS §5, §6, §12.
+- **Tests:** live `https://night-watch-sh54.onrender.com`, `--dup`, at 21:00 on main 276cdb9 (app code 9889729): P-03 `40/40`, CORE-ISO `77/77`, CORE-LEDGER `116/116`, CORE-ORDER `85/85`, CORE-RUSH `190/190`, **QA-REALISTIC-RULES `116/116`** (incl. seq 15, the W-25 multi-match case: DECLINE `["ACCOUNT_TAKEOVER"]` only); duplicates identical on all; max latency 2212 ms.
+- **Deploy:** not deployed.
+- **Problems / open questions:** external uptime monitor still unconfirmed (status block).
+- **Next:** final live replay 21:45; refresh ⟳ numbers in `docs/VIDEO_SCRIPT.md`.
