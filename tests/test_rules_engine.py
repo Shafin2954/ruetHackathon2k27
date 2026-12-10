@@ -227,15 +227,112 @@ def test_engine_b6():
     assert not fails, "\n".join(fails)
 
 
+# =============================================================== realistic night (blind round G rules end to end)
+# Every expected field below is worked out by hand from the spec; see the comment on each event.
+G_ATO = ("Decline it as an account takeover, freeze the account, and don't check any further rules when all of these are "
+         "true: the customer changed their device 30 minutes ago or less; the customer's password was reset 30 minutes ago "
+         "or less; the payee was added as a beneficiary 30 minutes ago or less; the amount is 20000 Taka or more.")
+G_SCAM = ('If all of these are true: either the customer is elderly or the customer is aged 60 or more; the memo contains '
+          'any of these, ignoring case: "police", "arrest", "customs"; the amount is more than 200 percent of the '
+          "customer's average monthly outgoing amount, hold it for the analysts as a social engineering scam and keep "
+          "checking the rest.")
+G_NIGHT = ("If the Dhaka clock hour when this happened is 1 or more and 4 or less, and it is not the case that the payment "
+           "was made in the customer's usual city or district, decline it as an account takeover and keep checking the rest.")
+OLD = {"id": "C-2", "segment": "ELDERLY", "age_band": "60+", "avg_monthly_out": 10000, "home_geo": "Dhaka",
+       "account_age_days": 9000, "last_active_days": 2}
+
+
+def tr(seq, hhmm, acc, customer, amount, payee, first_seen, geo, memo):
+    return ev(seq, hhmm, "TRANSFER", customer=customer, account_id=acc, amount=amount, rail="NPSB", device_id="D-9",
+              geo=geo, counterparty={"account_id": payee, "bank": "B", "name": "N", "first_seen": first_seen}, memo=memo)
+
+
+H_CFG = {"night_start": "2026-12-10T22:30:00+06:00", "night_end": "2026-12-11T04:00:00+06:00",
+         "hold_capacity_per_hour": 1, "gap_timeout_ms": 1500,
+         "accounts": [{"account_id": "A-1", "customer_id": "C-1", "balance": 200000},
+                      {"account_id": "A-2", "customer_id": "C-2", "balance": 50000}],
+         "rules": {"version": "G-1", "default": DEFAULT,
+                   "rules": [rule("G-ATO", 10, G_ATO), rule("G-SCAM", 20, G_SCAM), rule("G-NIGHT", 30, G_NIGHT)]}}
+F1 = ("f.mins_since_device_change", "f.mins_since_reset", "counterparty.mins_since_beneficiary_add",
+      "txn.amount_pct_of_monthly_avg", "txn.hour", "txn.geo_is_home")
+HOLD_SES = {"decision": "HOLD", "reason_codes": ["SOCIAL_ENGINEERING_SCAM"], "matched_rules": ["G-SCAM"], "actions": []}
+
+NIGHT_H = [
+    (ev(1, "22:30", "SESSION_START", config=H_CFG), "ack"),
+    # elderly, "Police" (contains_any ignores case), 25000*100/10000 = 250 > 200 -> HOLD; first HOLD of hour 23 (cap 1)
+    (tr(2, "23:00", "A-2", OLD, 25000, "X-5", "2026-01-01", "Dhaka", "Police case fee"), dict(HOLD_SES, balance_after=25000,
+        facts=dict(zip(F1, (None, None, None, 250, 23, True))))),
+    # same rule matches (210 > 200, "customs"), but hour 23's capacity is used -> APPROVE, matched_rules unchanged (PS §10.2 s5)
+    (tr(3, "23:20", "A-2", OLD, 21000, "X-5", "2026-01-01", "Dhaka", "customs"), {
+        "decision": "APPROVE", "reason_codes": ["HOLD_CAPACITY_EXCEEDED"], "matched_rules": ["G-SCAM"], "actions": [],
+        "balance_after": 4000, "facts": dict(zip(F1, (None, None, None, 210, 23, True)))}),
+    (ev(4, "00:10", "DEVICE_CHANGE", customer=cust("C-1"), old_device_id="D-1", new_device_id="D-9"), "ack"),
+    (ev(5, "00:15", "PASSWORD_RESET", customer=cust("C-1"), device_id="D-9", method="CALL_CENTER"), "ack"),
+    (ev(6, "00:20", "BENEFICIARY_ADD", customer=cust("C-1"), beneficiary={"account_id": "X-77", "bank": "B", "name": "N"}), "ack"),
+    # device change 20, reset 15, beneficiary add 10 (all <= 30), amount 30000 -> DECLINE + FREEZE + stop; hour 0; Dhaka != Rajshahi
+    (tr(7, "00:30", "A-1", cust("C-1"), 30000, "X-77", None, "Dhaka", None), {
+        "decision": "DECLINE", "reason_codes": ["ACCOUNT_TAKEOVER"], "matched_rules": ["G-ATO"],
+        "actions": [{"type": "FREEZE", "account_id": "A-1"}], "balance_after": 200000,
+        "facts": dict(zip(F1, (20, 15, 10, 100, 0, False)))}),
+    (ev(8, "00:40", "SALARY_CREDIT", customer=cust("C-1"), account_id="A-1", amount=10000, source="Acme"), {
+        "decision": "APPROVE", "reason_codes": ["NONE"], "matched_rules": [], "actions": [], "balance_after": 210000, "facts": {}}),
+    (ev(9, "00:45", "RULES_UPDATE", rules={"version": "G-2", "default": DEFAULT, "rules": [
+        rule("G-ATO", 5, G_ATO, enabled=False), rule("G-NIGHT", 10, G_NIGHT), rule("G-SCAM", 20, G_SCAM)]}), "ack"),
+    # hour 1 (1..4) and Chattogram != Dhaka -> not(false) = true -> DECLINE, no freeze; memo null -> G-SCAM false
+    # facts: only enabled rules, in any order: G-NIGHT's hour + geo, G-SCAM's percent (1000*100/10000 = 10)
+    (tr(10, "01:30", "A-2", OLD, 1000, "X-6", "2026-01-01", "Chattogram", None), {
+        "decision": "DECLINE", "reason_codes": ["ACCOUNT_TAKEOVER"], "matched_rules": ["G-NIGHT"], "actions": [],
+        "balance_after": 4000, "facts": {"txn.hour": 1, "txn.geo_is_home": False, "txn.amount_pct_of_monthly_avg": 10}}),
+    # FRAUD on the open hold of seq 2: 25000 back to A-2 (4000 -> 29000)
+    (ev(11, "01:35", "ANALYST_VERDICT", ref_seq=2, verdict="FRAUD"), "ack"),
+    # at home -> G-NIGHT false; "arrest", 280 > 200 -> HOLD; hour 01 has capacity -> HOLD; 29000 - 28000 = 1000
+    (tr(12, "01:40", "A-2", OLD, 28000, "X-6", "2026-01-01", "Dhaka", "arrest warrant"), dict(HOLD_SES, balance_after=1000,
+        facts={"txn.hour": 1, "txn.geo_is_home": True, "txn.amount_pct_of_monthly_avg": 280})),
+    # A-1 was frozen at seq 7 (the salary credit still landed): step 2
+    (tr(13, "01:50", "A-1", cust("C-1"), 5, "X-1", "2026-01-01", "Dhaka", None), {
+        "decision": "DECLINE", "reason_codes": ["ACCOUNT_FROZEN"], "matched_rules": [], "actions": [], "balance_after": 210000,
+        "facts": {}}),
+    (ev(14, "02:00", "SESSION_END"), "ack"),
+]
+
+
+async def run_night_h():
+    night, fails, checks = None, [], 0
+    for e, want in NIGHT_H:
+        e["session_id"] = "S-H"
+        if e["type"] == "SESSION_START":
+            night = Night(e["session_id"], e["config"])
+        status, body = await night.process(e, Night.prepare(e))
+        want = ACK if want == "ack" else want
+        checks += 1
+        if status != 200:
+            fails.append("H seq %d: status %s" % (e["seq"], status))
+        for k in want:
+            checks += 1
+            got = body.get(k)
+            if k == "facts" and want[k] == {} and got in (None, {}):
+                continue
+            if not same(got, want[k]):
+                fails.append("H seq %d %s: got %r, want %r" % (e["seq"], k, got, want[k]))
+    return fails, checks
+
+
+def test_engine_night_h():
+    fails, _ = asyncio.run(run_night_h())
+    assert not fails, "\n".join(fails)
+
+
 if __name__ == "__main__":
     try:
         fails, checks = asyncio.run(run_night())
         b6 = asyncio.run(b6_checks())
+        hf, hc = asyncio.run(run_night_h())
     except Exception:  # noqa: BLE001
         traceback.print_exc()
         sys.exit(1)
-    for f in fails + b6:
+    for f in fails + b6 + hf:
         print("FAIL", f)
     print("engine facts night: %d/%d checks passed" % (checks - len(fails), checks))
     print("engine B-6 checks (undefined window, compile cache, priority swap): %s" % ("OK" if not b6 else "FAIL (%d)" % len(b6)))
-    sys.exit(1 if fails or b6 else 0)
+    print("engine realistic night H (round G rules): %d/%d checks passed" % (hc - len(hf), hc))
+    sys.exit(1 if fails or b6 or hf else 0)

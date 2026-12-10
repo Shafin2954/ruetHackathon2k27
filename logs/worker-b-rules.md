@@ -4,12 +4,11 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** tests only. Verified 725eae3 (W-22, BUG-J1..J4): no wrong trees left in any corpus. No more OpenAI spending by B.
-- **Offline (725eae3):** 515/519 = compile path (10 files); only 4 safe None left in blind F; guard/policy OK
-- **LLM (A's run, 725eae3):** blind F + G 61/61
-- **Unit tests:** features 30/30, engine facts night 65/65, engine B-6 OK
+- **Phase:** tests only. Added an end-to-end realistic night (round G rules) to the engine test. No more OpenAI spending by B.
+- **Offline (725eae3):** corpus 515/519 = compile path (only 4 safe None); guard/policy OK
+- **Unit tests:** features 30/30, engine facts night 65/65, engine B-6 OK, **realistic night H 84/84**
 - **OpenAI credit used by B:** about $0.71 at pessimistic prices, final.
-- **Next 3 steps:** 1) re-check after any further push 2) only report from 21:30 3) final log entry before 21:55
+- **Next 3 steps:** 1) re-check after any further push (B polls origin/main) 2) only report from 21:30 3) final log entry before 21:55
 - **Blockers / questions:** none
 <!-- STATUS:END -->
 
@@ -214,4 +213,15 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 - **Deploy:** not deployed (log only).
 - **Problems / open questions:** 4 safe None in F (no action needed before the freeze; the LLM answers them, A's log: F+G 61/61): "moved the account to the device \"D-55\"", "different customers who logged in or sent transfers from this device", "had the memo \"rent\"", "the customer's age band is 46-59".
 - **Watcher items:** W-22 verified by B's tests.
+- **Next:** re-check after any further push; reports only from 21:30.
+
+### [20:13 BST] Realistic night H end to end (round G rules): 84/84
+- **Goal:** check rules + features + pipeline together on realistic desk rules, field by field, with expected answers worked out by hand.
+- **Changes:** `tests/test_rules_engine.py`: night H (14 events, 2 accounts, hold capacity 1/hour) with three round-G rules: G-ATO (device change + reset + beneficiary add + amount, freeze, stop), G-SCAM (elderly or 60+, memo keyword list, amount percent), G-NIGHT (hour 1..4 and not at home). Covers: a HOLD (seq 2) then the same rule again in the same hour turned into APPROVE + HOLD_CAPACITY_EXCEEDED with matched_rules kept (seq 3); f.mins_since_device_change 20, f.mins_since_reset 15, counterparty.mins_since_beneficiary_add 10 -> DECLINE + FREEZE at hour 0 (seq 7); salary credited into the frozen account (seq 8); RULES_UPDATE disabling G-ATO, so its facts disappear (seq 9-10); not(txn.geo_is_home) at hour 1 -> DECLINE without freeze (seq 10); FRAUD verdict releasing the seq-2 hold (seq 11); a new hour's capacity -> HOLD (seq 12); frozen -> ACCOUNT_FROZEN with facts {} (seq 13).
+- **Decisions:** none new; every expectation cites its § in the test comments.
+- **Spec refs:** PS §8.2, §10.2 steps 1-7, §10.3, §10.4, §10.5; RL §1.3, §1.4, §1.6, §2.
+- **Tests:** `tests/test_rules_engine.py` -> `engine facts night: 65/65`, `engine B-6: OK`, `engine realistic night H (round G rules): 84/84`. Corpus unchanged (515/519).
+- **Deploy:** not deployed (tests and log only).
+- **Problems / open questions:** none.
+- **Watcher items:** none.
 - **Next:** re-check after any further push; reports only from 21:30.
