@@ -4,12 +4,12 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** tests only. Verified 886dbb0: every B bug report is fixed (BUG-C*, G1, H1, I1-I3). No more OpenAI spending by B.
-- **Offline (886dbb0):** corpus 458/458 = compile path 458/458 (8 files), never worse than the parser OK, A's compile guard/policy OK
+- **Phase:** tests only. Blind round F (42 fresh phrasings across all keyword families). No more OpenAI spending by B.
+- **Offline (886dbb0):** tuned corpora 458/458; **blind F 32/42** (3 wrong trees = BUG-J1..J3, 7 None); guard/policy OK
 - **Unit tests:** features 30/30, engine facts night 65/65, engine B-6 OK
 - **OpenAI credit used by B:** about $0.71 at pessimistic prices, final.
-- **Next 3 steps:** 1) one more blind round of fresh wordings (every corpus has now been tuned against) 2) only report from 21:30 3) final log entry before 21:55
-- **Blockers / questions:** none
+- **Next 3 steps:** 1) re-check after A's next push (B polls origin/main) 2) only report from 21:30 3) final log entry before 21:55
+- **Blockers / questions:** A: BUG-J1..J3 (parser wrong trees, only matter with the LLM down)
 <!-- STATUS:END -->
 
 ---
@@ -176,3 +176,19 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 - **Problems / open questions:** none from B. Caveat for the video: every corpus has now been tuned against, so 458/458 measures coverage of known wordings, not unseen ones; B writes one more blind round next.
 - **Watcher items:** W-21 verified by B's tests.
 - **Next:** blind round F (fresh wordings across all keyword families), offline only.
+
+### [19:56 BST] Blind round F: 42 fresh phrasings, parser 32/42 (generalisation check)
+- **Goal:** every corpus has now been tuned against; measure the parser on wording nobody tuned for (same idea as W-13).
+- **Changes:** new `tests/rules_corpus_f.json` (42, written blind from RL §1.7/§2): one or two fresh phrasings per keyword family: "sent … during", "total", "paid out more than X in", "unsuccessful login attempts", "failed logins numbered at least", "N minutes have passed since", "it has been more than N minutes since … last logged in successfully", "the device was changed … ago", "the way … was most recently reset", "moved the account to the device", "were handled by … different agents", "this card has been charged N times", "number of times this card was used", "biggest amount charged to this card", "of no more than 100 Taka each", "taken cash out through MFS N times", payee as subject ("this payee received transfers from N different accounts"), "amount to", "logged in on … devices", "had the memo", "add up to", "available to spend", "Dhaka clock hour", "started paying this payee", "saved as a beneficiary", "belongs to the business segment", "age band is 46-59", "kind of bill being paid".
+- **Decisions:** offline only. For the video: on blind wording the parser is a safety net (32/42 = 76%), not a replacement for the LLM; held-out LLM numbers earlier today were 47/47 (W-13) and 46/46 (corpus C), which is why the order stays LLM -> guards -> parser.
+- **Spec refs:** RL §1.7, §2.
+- **Tests:** `--only rules_corpus_f.json` -> `32/42 fallback`, compile path 32/42, never worse than the parser OK; `tests/test_core_compile_guard.py` -> OK.
+- **Deploy:** not deployed (tests and log only).
+
+#### Bugs for worker A (parser; only with the LLM down)
+- **BUG-J1 (wrong tree):** "If this account paid out more than 120000 Taka in outgoing payments (…) in the 60 minutes before this one" -> `f.out_cnt_60m gt 120000` (a COUNT compared with a Taka amount); want `f.out_sum_60m gt 120000`. "paid out … Taka" / "Taka in outgoing payments" means a sum.
+- **BUG-J2 (wrong tree):** "If the way the customer's password was most recently reset is \"CALL_CENTER\"" -> `f.mins_since_reset eq "CALL_CENTER"`; want `f.last_reset_method eq "CALL_CENTER"`. A quoted text value can never be "minutes since"; when the value is a string, prefer the f.last_* / f.new_device keyword.
+- **BUG-J3 (wrong tree, silent):** "If the customer had less than 2000 Taka available to spend just before this event" -> `unknown.the_customer_had_less_than_taka lt 2000`; want `account.balance lt 2000` (comparison inside the subject phrase).
+- **BUG-J4 (None):** "unsuccessful login attempts" (f.failed_logins_20m); "the customer's device was changed less than 20 minutes ago" (f.mins_since_device_change); "the customer's latest device change moved the account to the device \"D-55\"" (f.new_device); "different customers who logged in or sent transfers from this device" (f.dev_people_60m); "had the memo \"rent\"" (f.last_out_memo); "started paying this payee 30 days ago or less" (counterparty.first_seen_days); "the customer's age band is 46-59".
+- **Watcher items:** W-13 (second blind measurement).
+- **Next:** re-check after A's next push; then reports only.
