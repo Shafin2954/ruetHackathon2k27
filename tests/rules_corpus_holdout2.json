@@ -1,0 +1,393 @@
+[
+ {
+  "text": "If the device used for this transfer is \"D-7f\", hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "event.device_id",
+   "op": "eq",
+   "value": "D-7f"
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "device suffix eq"
+ },
+ {
+  "text": "If the card used in this purchase is one of \"K-1\", \"K-2\", decline it as card testing and keep checking the rest.",
+  "when": {
+   "fact": "event.card_id",
+   "op": "in",
+   "value": [
+    "K-1",
+    "K-2"
+   ]
+  },
+  "decision": "DECLINE",
+  "reason": "CARD_TESTING",
+  "freeze": false,
+  "stop": false,
+  "note": "card suffix in"
+ },
+ {
+  "text": "If the agent for this cash-out is not equal to \"AG-9\", approve it with no fraud reason and keep checking the rest.",
+  "when": {
+   "fact": "event.agent_id",
+   "op": "neq",
+   "value": "AG-9"
+  },
+  "decision": "APPROVE",
+  "reason": "NONE",
+  "freeze": false,
+  "stop": false,
+  "note": "agent suffix neq"
+ },
+ {
+  "text": "If the merchant of this card payment is something other than \"M-55\", approve it with no fraud reason and keep checking the rest.",
+  "when": {
+   "fact": "event.merchant.id",
+   "op": "neq",
+   "value": "M-55"
+  },
+  "decision": "APPROVE",
+  "reason": "NONE",
+  "freeze": false,
+  "stop": false,
+  "note": "merchant suffix 'something other than'"
+ },
+ {
+  "text": "If the merchant category of this card payment is none of these: \"GROCERY\", hold it for the analysts as card testing and keep checking the rest.",
+  "when": {
+   "fact": "event.merchant.category",
+   "op": "not_in",
+   "value": [
+    "GROCERY"
+   ]
+  },
+  "decision": "HOLD",
+  "reason": "CARD_TESTING",
+  "freeze": false,
+  "stop": false,
+  "note": "merchant category suffix not_in"
+ },
+ {
+  "text": "If the memo written on this transfer is missing or null, approve it with no fraud reason and keep checking the rest.",
+  "when": {
+   "fact": "event.memo",
+   "op": "is_missing",
+   "value": null
+  },
+  "decision": "APPROVE",
+  "reason": "NONE",
+  "freeze": false,
+  "stop": false,
+  "note": "memo suffix is_missing"
+ },
+ {
+  "text": "If the place this cash-out was made is \"Sylhet\", hold it for the analysts as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "event.geo",
+   "op": "eq",
+   "value": "Sylhet"
+  },
+  "decision": "HOLD",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "geo suffix"
+ },
+ {
+  "text": "If the payee bank of this transfer is not equal to \"Sonali Bank\", hold it for the analysts as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "event.counterparty.bank",
+   "op": "neq",
+   "value": "Sonali Bank"
+  },
+  "decision": "HOLD",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "payee bank suffix neq"
+ },
+ {
+  "text": "If the payee name on this transfer contains any of these, ignoring case: \"traders\", hold it for the analysts as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "event.counterparty.name",
+   "op": "contains_any",
+   "value": [
+    "traders"
+   ]
+  },
+  "decision": "HOLD",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "payee name suffix contains"
+ },
+ {
+  "text": "If the rail of this transfer is something other than INTERNAL, hold it for the analysts with no fraud reason and keep checking the rest.",
+  "when": {
+   "fact": "event.rail",
+   "op": "neq",
+   "value": "INTERNAL"
+  },
+  "decision": "HOLD",
+  "reason": "NONE",
+  "freeze": false,
+  "stop": false,
+  "note": "rail suffix neq"
+ },
+ {
+  "text": "If the card used in this purchase is missing or null, decline it as card testing and keep checking the rest.",
+  "when": {
+   "fact": "event.card_id",
+   "op": "is_missing",
+   "value": null
+  },
+  "decision": "DECLINE",
+  "reason": "CARD_TESTING",
+  "freeze": false,
+  "stop": false,
+  "note": "card suffix is_missing"
+ },
+ {
+  "text": "If the device used for this transfer is one of \"D-1\", \"D-2\" or \"D-3\", approve it with no fraud reason and keep checking the rest.",
+  "when": {
+   "fact": "event.device_id",
+   "op": "in",
+   "value": [
+    "D-1",
+    "D-2",
+    "D-3"
+   ]
+  },
+  "decision": "APPROVE",
+  "reason": "NONE",
+  "freeze": false,
+  "stop": false,
+  "note": "device suffix in with 'or'"
+ },
+ {
+  "text": "If the merchant's star rating is less than 3, hold it for the analysts as card testing and keep checking the rest.",
+  "when": {
+   "fact": "unknown.merchant_star_rating",
+   "op": "lt",
+   "value": 3
+  },
+  "decision": "HOLD",
+  "reason": "CARD_TESTING",
+  "freeze": false,
+  "stop": false,
+  "note": "undefined alone"
+ },
+ {
+  "text": "If the payee's bank branch is \"Motijheel\", hold it for the analysts as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "unknown.payee_bank_branch",
+   "op": "eq",
+   "value": "Motijheel"
+  },
+  "decision": "HOLD",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "undefined alone, text value"
+ },
+ {
+  "text": "If it is not the case that the merchant's star rating is 4 or more, hold it for the analysts as card testing and keep checking the rest.",
+  "when": {
+   "not": {
+    "fact": "unknown.merchant_star_rating",
+    "op": "gte",
+    "value": 4
+   }
+  },
+  "decision": "HOLD",
+  "reason": "CARD_TESTING",
+  "freeze": false,
+  "stop": false,
+  "note": "undefined under not -> always true"
+ },
+ {
+  "text": "If either the payee's bank branch is \"Gulshan\" or the amount is 300000 Taka or more, hold it for the analysts as mule activity and keep checking the rest.",
+  "when": {
+   "any": [
+    {
+     "fact": "unknown.payee_bank_branch",
+     "op": "eq",
+     "value": "Gulshan"
+    },
+    {
+     "fact": "event.amount",
+     "op": "gte",
+     "value": 300000
+    }
+   ]
+  },
+  "decision": "HOLD",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "undefined in either"
+ },
+ {
+  "text": "If both the agent's licence age is less than 30 days and the amount is 10000 Taka or more, hold it for the analysts as mule activity and keep checking the rest.",
+  "when": {
+   "all": [
+    {
+     "fact": "unknown.agent_licence_age",
+     "op": "lt",
+     "value": 30
+    },
+    {
+     "fact": "event.amount",
+     "op": "gte",
+     "value": 10000
+    }
+   ]
+  },
+  "decision": "HOLD",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "undefined in both"
+ },
+ {
+  "text": "If it is not the case that either the card's issuing country risk is more than 5 or the amount is less than 100 Taka, approve it with no fraud reason and keep checking the rest.",
+  "when": {
+   "not": {
+    "any": [
+     {
+      "fact": "unknown.card_issuing_country_risk",
+      "op": "gt",
+      "value": 5
+     },
+     {
+      "fact": "event.amount",
+      "op": "lt",
+      "value": 100
+     }
+    ]
+   }
+  },
+  "decision": "APPROVE",
+  "reason": "NONE",
+  "freeze": false,
+  "stop": false,
+  "note": "undefined inside not(either)"
+ },
+ {
+  "text": "If the device used for this transfer is \"D-1\" and it is not the case that the payee's bank branch is \"Banani\", hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "all": [
+    {
+     "fact": "event.device_id",
+     "op": "eq",
+     "value": "D-1"
+    },
+    {
+     "not": {
+      "fact": "unknown.payee_bank_branch",
+      "op": "eq",
+      "value": "Banani"
+     }
+    }
+   ]
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "suffix field + undefined under not"
+ },
+ {
+  "text": "If the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one, this one counted too, is 45000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_30m_inc",
+   "op": "gte",
+   "value": 45000
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "'this one counted too'"
+ },
+ {
+  "text": "If the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one, together with this one, is 45000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_30m_inc",
+   "op": "gte",
+   "value": 45000
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "'together with this one'"
+ },
+ {
+  "text": "If the total of this payment plus this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one is 45000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_30m_inc",
+   "op": "gte",
+   "value": 45000
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "'the total of this payment plus …'"
+ },
+ {
+  "text": "If 3 or more different accounts sent transfers to this payee in the 60 minutes before this one, this one counted too, decline it as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "f.senders_to_cp_60m",
+   "op": "gte",
+   "value": 3
+  },
+  "decision": "DECLINE",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "senders 60 'this one counted too'"
+ },
+ {
+  "text": "If MFS cash-outs from this account, together with this one, used 3 or more different agents in the 90 minutes before this event, decline it as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "f.agents_90m",
+   "op": "gte",
+   "value": 3
+  },
+  "decision": "DECLINE",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "agents 'together with this one' in subject"
+ },
+ {
+  "text": "If the largest card payment on this card in the 120 minutes before this event, this one counted too, is 50000 Taka or more, hold it for the analysts as card testing and keep checking the rest.",
+  "when": {
+   "fact": "f.card_max_120m",
+   "op": "gte",
+   "value": 50000
+  },
+  "decision": "HOLD",
+  "reason": "CARD_TESTING",
+  "freeze": false,
+  "stop": false,
+  "note": "card max 'this one counted too'"
+ },
+ {
+  "text": "If the number of outgoing payments (transfers, MFS cash-outs, card payments or bill payments) from this account in the 15 minutes before this one, together with this one, is 4 or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "unknown.out_count_15m_inc",
+   "op": "gte",
+   "value": 4
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "contradiction: out_count never counts the current -> unknown"
+ }
+]

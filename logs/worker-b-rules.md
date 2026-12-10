@@ -4,12 +4,12 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** tests only. Added rule-combination edge checks to the engine test (all pass). No more OpenAI spending by B.
-- **Offline (725eae3):** corpus 515/519 = compile path (only 4 safe None); guard/policy OK
-- **Unit tests:** features 30/30, engine facts night 65/65, engine B-6 OK, realistic night H 84/84, rule-combination edges OK
-- **OpenAI credit used by B:** about $0.71 at pessimistic prices, final.
-- **Next 3 steps:** 1) re-check after any further push (B polls origin/main) 2) only report from 21:30 3) final log entry before 21:55
-- **Blockers / questions:** none (one NOTE for A below, optional)
+- **Phase:** tests only + acting as QA (see `logs/qa.md`). B-8 done (holdout2). No more OpenAI spending by B.
+- **Offline (725eae3):** all corpora except holdout2 515/519; **holdout2 22/26 (4 wrong trees, BUG-K1)**; guard/policy OK
+- **Unit tests:** features 30/30, engine facts night 65/65, B-6 OK, realistic night H 84/84, combination edges OK
+- **OpenAI credit used by B:** about $0.71 + about $0.01 (QA live replay) at pessimistic prices.
+- **Next 3 steps:** 1) re-check after A's next push 2) QA: video script, live replays 3) FINAL entries before 21:55
+- **Blockers / questions:** A: BUG-K1; README "AI assistants used" placeholders for B and QA (R-6)
 <!-- STATUS:END -->
 
 ---
@@ -255,3 +255,16 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 - **Problems / open questions:** **NOTE for A (optional, defense in depth):** `features.FactContext.get("event.<path>")` returns whatever the event holds at that path, even for paths outside the keyword table. PS §7.2 says unlisted fields may appear on any event, and RL §1.5 says anything the table does not define counts as missing. Today this cannot leak: the compile guard renames such names to `unknown.*` (checked: `_bad_facts({"fact": "event.customer.nickname"…})` flags it). A one-line check (`if name not in EVENT_FIELDS: return None`) in `FactContext._compute` would make the engine safe even if a future tree skipped the guard.
 - **Watcher items:** none.
 - **Next:** re-check after any further push; FINAL entry before 21:55.
+
+### [20:29 BST] B-8 second blind set (holdout2, 26 texts): 22/26
+- **Goal:** task B-8: blind texts on what changed today (suffixed event-field subjects, undefined owner + attribute, include-current wording in new places).
+- **Changes:** new `tests/rules_corpus_holdout2.json` (26, blind): 12 suffixed field subjects ("the device used for this transfer", "the card used in this purchase", "the agent for this cash-out", "the merchant of this card payment", "the memo written on this transfer", "the place this cash-out was made", "the payee bank / name of this transfer", "the rail of this transfer") with eq / in / neq / "something other than" / not_in / is missing or null; 7 undefined owner + attribute concepts alone, under not, inside either/both; 7 include-current wordings ("this one counted too", "together with this one", "the total of this payment plus …") incl. one contradiction.
+- **Decisions:** offline only.
+- **Spec refs:** RL §1.4, §1.5, §1.6 item 5, §1.7, §2.
+- **Tests:** `--only rules_corpus_holdout2.json` -> `22/26`, compile path 22/26, never worse than the parser OK; `tests/test_core_compile_guard.py` OK. All 12 suffixed subjects and all 7 include-current wordings pass.
+
+#### Bugs for worker A
+- **BUG-K1 (wrong trees, parser; LLM-down only):** an undefined attribute whose name contains a real field's word compiles onto that field: "the payee's bank branch is \"Motijheel\"" -> `event.counterparty.bank eq "Motijheel"` (also inside "either … or …" and under "it is not the case that"); "the agent's licence age is less than 30 days" -> `event.customer.age_band lt 30`. Want `unknown.*`. Effect today is close to harmless (a bank named "Gulshan" is unlikely; age_band is a string, so `lt 30` is false like a missing fact), but under `not` with a plausible value it would differ. Fix idea: after matching a field word, if a further noun follows ("bank BRANCH", "licence AGE", "star RATING") and the whole phrase is not a table phrase, treat it as owner + attribute -> unknown.*.
+- **R-6 (README, mandatory per AGENTS.md §0.8):** "AI assistants used" still has placeholders "_B: name it here._" and "_QA: name it here._". Worker B and QA (both run by teammate 2 since 20:28) used **Claude Code (Anthropic, Claude Opus 5.5)**; B also ran OpenAI `gpt-5.4-mini` through `tests/test_rules_corpus.py --llm` for measurement (about $0.71). Also the Gemini line there still says it is "raced against OpenAI when OpenAI is slow or fails"; since 19:33 it is only used when the hand parser cannot read the text.
+- **Watcher items:** none new.
+- **Next:** re-check after A's next push.
