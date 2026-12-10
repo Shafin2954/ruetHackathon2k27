@@ -58,11 +58,12 @@ Key design points (details and spec references in [`log.md`](log.md)):
      operators, value types). If the parser had a tree, OpenAI runs alone for at most 4.5 s and the parser's tree is used on
      error or timeout. If the parser had none, Gemini flash-lite is raced in after 2.5 s or on an OpenAI error.
   3. Deterministic guards on the LLM tree: (a) a keyword name that is not in the table; (b) the window / include-current
-     check (W-15): every windowed `f.*` keyword needs its own "N minutes" in the text, and the "counting this one" /
-     "not counting this one" wording assigned to that window must match the keyword (silence only fails the two keywords
-     that have a non-counting twin, `f.out_sum_30m_inc` and `f.senders_to_cp_60m`). An LLM that "snaps" an undefined 20-minute
-     window to the 30-minute keyword is caught here. On a failed guard the parser's tree is used if it passes the same check;
-     otherwise the offending leaves are renamed `unknown.*` (always missing, RL §1.6 item 5).
+     check (W-15, W-21): every windowed `f.*` keyword needs its own "N minutes" in the text (strict: an LLM that "snaps" an
+     undefined 20-minute window to the 30-minute keyword is caught here), and the "counting this payment" / "not counting
+     this payment" wording must not clearly contradict the keyword. Each such phrase belongs to the nearest window in its
+     own clause; silence or an unclear assignment trusts the tree. The wording table (`app/phrases.py`) is shared by the
+     guard and the parser. On a failed guard the parser's tree is used if it passes the same check; otherwise the
+     offending leaves are renamed `unknown.*` (always missing, RL §1.6 item 5).
   4. Nothing usable: a condition that never matches. We never answer 422 (RL §1.8: the expected answer is always the ACK).
 
   Results are cached by exact text within the process, so one night always gets the same trees (after a restart the LLM is

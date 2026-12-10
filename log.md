@@ -279,3 +279,14 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** none.
 - **Watcher items:** W-21 addressed; W-19, W-20 verified by the watcher.
 - **Next:** live replay; B's next blind set (B-8); feature freeze 21:30.
+
+### [20:00 BST] README guard paragraph matches W-21
+- **Goal:** W-20 (README must match the code): the "Rules" step 3 written at 19:55 still described the pre-W-21 silence policy.
+- **Changes:** `README.md` "Rules" step 3: window check strict; include-current wording flags only a clear contradiction, phrase -> nearest window in its own clause, silence trusts the tree; shared wording table `app/phrases.py`.
+- **Decisions:** none new.
+- **Spec refs:** RL §1.6 item 5, RL §2.
+- **Tests:** docs only; no code changed since 886dbb0 (its tests in the 19:58 entry).
+- **Deploy:** auto-deploy (same code as 886dbb0).
+- **Problems / open questions:** none.
+- **Watcher items:** W-20 kept accurate.
+- **Next:** live replay once deploys settle.
