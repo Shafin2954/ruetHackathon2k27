@@ -4,12 +4,12 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** tests only + acting as QA (see `logs/qa.md`). B-8 done (holdout2). No more OpenAI spending by B.
-- **Offline (725eae3):** all corpora except holdout2 515/519; **holdout2 22/26 (4 wrong trees, BUG-K1)**; guard/policy OK
+- **Phase:** tests only + acting as QA (see `logs/qa.md`). Verified 7878fe2 (W-23 = BUG-K1, W-24 = R-6). No open B reports.
+- **Offline (7878fe2):** all 11 corpora 540/545 = compile path (5 safe None, no wrong trees); guard/policy OK
 - **Unit tests:** features 30/30, engine facts night 65/65, B-6 OK, realistic night H 84/84, combination edges OK
-- **OpenAI credit used by B:** about $0.71 + about $0.01 (QA live replay) at pessimistic prices.
-- **Next 3 steps:** 1) re-check after A's next push 2) QA: video script, live replays 3) FINAL entries before 21:55
-- **Blockers / questions:** A: BUG-K1; README "AI assistants used" placeholders for B and QA (R-6)
+- **OpenAI credit used by B:** about $0.72 at pessimistic prices, final.
+- **Next 3 steps:** 1) QA live replay 21:00 and 21:45 2) refresh video numbers 3) FINAL entries before 21:55
+- **Blockers / questions:** none
 <!-- STATUS:END -->
 
 ---
@@ -268,3 +268,14 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 - **R-6 (README, mandatory per AGENTS.md §0.8):** "AI assistants used" still has placeholders "_B: name it here._" and "_QA: name it here._". Worker B and QA (both run by teammate 2 since 20:28) used **Claude Code (Anthropic, Claude Opus 5.5)**; B also ran OpenAI `gpt-5.4-mini` through `tests/test_rules_corpus.py --llm` for measurement (about $0.71). Also the Gemini line there still says it is "raced against OpenAI when OpenAI is slow or fails"; since 19:33 it is only used when the hand parser cannot read the text.
 - **Watcher items:** none new.
 - **Next:** re-check after A's next push.
+
+### [20:34 BST] Verified 7878fe2 (W-23 BUG-K1, W-24 README): 540/545, no wrong trees
+- **Goal:** B-5 re-check.
+- **Changes:** none in tests; `docs/VIDEO_SCRIPT.md` (QA) numbers updated to 540/545.
+- **Decisions:** none.
+- **Spec refs:** RL §1.6 item 5.
+- **Tests:** `tests/test_rules_corpus.py` -> `corpus: 540/545`, compile path 540/545, never worse than the parser OK (holdout2 25/26: BUG-K1 wrong trees gone; "the agent's licence age … and the amount" now None, safe); `tests/test_core_compile_guard.py` OK; features 30/30; engine 65/65, B-6 OK, night H 84/84, combination edges OK. README "AI assistants used" now names teammate 2's assistant (W-24 / R-6).
+- **Deploy:** not deployed (log only).
+- **Problems / open questions:** none.
+- **Watcher items:** W-23, W-24 verified by B.
+- **Next:** QA live replays; FINAL entries before 21:55.

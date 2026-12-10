@@ -74,7 +74,7 @@ watcher) and **T2** (teammate 2, worker B + QA). Every member must be able to ex
 **Screen:** replay summary lines.
 
 > "Results: the practice night is 40 out of 40 on the live service ⟳; our five scenario nights, covering ordering, ledger,
-> rush, isolation and realistic rules, are 100% live ⟳; without any AI the rule compiler gets 537 of 545 test sentences ⟳;
+> rush, isolation and realistic rules, are 100% live ⟳; without any AI the rule compiler gets 540 of 545 test sentences ⟳;
 > with the AI, 61 of 61 on our blind sets. Total AI cost for testing was under two and a half dollars.
 > Limits: the free host keeps state in memory, so a restart during grading would lose open nights; we stopped all deploys
 > after 21:58 to avoid that. And the hand parser alone is a safety net, not a replacement: on unusual blind wording it gets
@@ -87,7 +87,7 @@ watcher) and **T2** (teammate 2, worker B + QA). Every member must be able to ex
 |---|---|---|
 | Live replay, `--dup`, 20:28 | P-03 40/40, CORE-ISO 77/77, CORE-LEDGER 116/116, CORE-ORDER 85/85, CORE-RUSH 190/190, QA-REALISTIC-RULES 101/101; duplicates identical; max latency 2.2 s ⟳ | `logs/qa.md` |
 | Rush of 30 on one account | exactly 10 approved, no double spend | `WATCHER.md` review of 7ace624 |
-| Rule sentences, no AI (offline) | 537/545 (no-AI compile path; misses are 4 "can't read" + 4 undefined-attribute cases) ⟳ | `logs/worker-b-rules.md` |
+| Rule sentences, no AI (offline) | 540/545 (no-AI compile path; the 5 misses are safe "can't read" cases, no wrong rules) ⟳ | `logs/worker-b-rules.md` |
 | Rule sentences, AI path | blind F+G 61/61; held-out 47/47; corpus C 46/46; hard 34/34 | `log.md`, `logs/worker-b-rules.md` |
 | Feature / engine tests | features 30/30; engine nights 65/65 and 84/84; rule-combination edges OK | `logs/worker-b-rules.md` |
 | AI cost for testing | about $1.60 (A) + $0.72 (B), pessimistic prices | `log.md`, `logs/worker-b-rules.md` |
