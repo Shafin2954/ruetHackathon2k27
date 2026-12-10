@@ -38,9 +38,26 @@ def check(item, res):
     th = res["then"]
     if (th["decision"], th["reason"], th["freeze"], res["stop"]) != (item["decision"], item["reason"], item["freeze"], item["stop"]):
         return False
-    if item["when"] is None or "unknown." in norm(item["when"]):
+    if item["when"] is None:
         return True
-    return norm(_flat(res["when"])) == norm(_flat(item["when"]))
+    got, want = _flat(res["when"]), _flat(item["when"])
+    if "unknown." in norm(want):                        # B: strict, see _unk
+        return norm(_unk(got)) == norm(_unk(want))
+    return norm(got) == norm(want)
+
+
+def _unk(c):
+    """B: every fact outside the keyword table renamed to "unknown" (all such facts are equally missing, RL §1.6
+    item 5), the rest of the tree must still match. An unknown concept compiled to a REAL keyword (a 20-minute card
+    window snapped to f.card_30m) therefore fails instead of passing as 'outcome only'."""
+    from app.keywords import ALL_KEYWORDS
+    if isinstance(c, dict):
+        if "fact" in c:
+            return dict(c, fact=c["fact"] if c["fact"] in ALL_KEYWORDS else "unknown")
+        return {k: _unk(v) for k, v in c.items()}
+    if isinstance(c, list):
+        return [_unk(x) for x in c]
+    return c
 
 
 def _flat(c):
@@ -62,15 +79,73 @@ async def run_offline_compile():
     return await asyncio.gather(*(compiler._compile_text(i["text"], time.monotonic() + 8) for i in CORPUS))
 
 
+# B: --llm spends real OpenAI credit that the graders' 48 h run also needs (W-08). Guards:
+#   --max N      compile at most N texts (default 150: about $0.20 measured, gpt-5.4-mini, reasoning none)
+#   --only FILE  only items from that corpus file (e.g. rules_corpus_hard.json)
+#   at most 6 requests in flight; real token usage is read from every OpenAI response and printed.
+USAGE = {"calls": 0, "in": 0, "cached": 0, "out": 0}
+
+
+def _track_usage():
+    orig = compiler._client_get
+
+    class Rec:
+        def __init__(self, c):
+            self.c = c
+
+        async def post(self, url, *a, **k):
+            r = await self.c.post(url, *a, **k)
+            if "api.openai.com" in str(url):
+                USAGE["calls"] += 1
+                try:
+                    u = r.json().get("usage") or {}
+                    USAGE["in"] += u.get("prompt_tokens", 0)
+                    USAGE["cached"] += (u.get("prompt_tokens_details") or {}).get("cached_tokens", 0)
+                    USAGE["out"] += u.get("completion_tokens", 0)
+                except Exception:  # noqa: BLE001
+                    pass
+            return r
+
+        def __getattr__(self, n):
+            return getattr(self.c, n)
+
+    compiler._client_get = lambda: Rec(orig())
+
+
 async def run_llm():
+    _track_usage()
+    sem = asyncio.Semaphore(6)
+
+    async def one(i):
+        async with sem:
+            return await compiler._compile_text(i["text"], time.monotonic() + 8)
     t0 = time.time()
-    res = await asyncio.gather(*(compiler._compile_text(i["text"], time.monotonic() + 8) for i in CORPUS))
+    res = await asyncio.gather(*(one(i) for i in CORPUS))
     return res, time.time() - t0
 
 
+def _select():
+    global CORPUS
+    if "--only" in sys.argv:
+        f = sys.argv[sys.argv.index("--only") + 1]
+        CORPUS = [i for i in CORPUS if i["_file"] == f]
+    cap = int(sys.argv[sys.argv.index("--max") + 1]) if "--max" in sys.argv else 150
+    if "--llm" in sys.argv and len(CORPUS) > cap:
+        print("capping --llm run to %d of %d texts (credit guard)" % (cap, len(CORPUS)))
+        CORPUS = CORPUS[:cap]
+
+
 def main():
+    _select()
     if "--llm" in sys.argv:
         res, dt = asyncio.run(run_llm())
+        src = {}
+        for r in res:
+            s_ = (r or {}).get("source", "none")
+            src[s_] = src.get(s_, 0) + 1
+        cost = (USAGE["in"] - USAGE["cached"]) * 1e-6 + USAGE["cached"] * 0.25e-6 + USAGE["out"] * 5e-6
+        print("openai: %d calls, %d input tokens (%d cached), %d output tokens; pessimistic cost $%.3f; sources %s"
+              % (USAGE["calls"], USAGE["in"], USAGE["cached"], USAGE["out"], cost, src))
     else:
         res, dt = [parse_rule(i["text"]) for i in CORPUS], 0.0
     ok, per = 0, {}

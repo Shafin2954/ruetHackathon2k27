@@ -4,13 +4,14 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** B joined 19:10, **tests only** (TEAM.md 19:02: A keeps every rules file; this log commit is NOT the handover)
-- **Unit tests:** `tests/test_rules_features.py` 26/26 pass (every keyword-table row + operator semantics + stop/default)
-- **Corpus (fallback, RULES_LLM=off):** `rules_corpus.json` 17/19, new `rules_corpus_b.json` 65/86, total 82/105; offline compile path OK
-- **Working:** feature calculator, built-ins and evaluator match the spec on every case B wrote (no bugs found there)
-- **Broken (A's file `app/fallback_parser.py`):** 21 corpus_b misses, 4 of them compile a WRONG tree (see entry 19:15, list for A)
-- **Next 3 steps:** 1) run corpus_b with `--llm` once a key is available 2) more paraphrases for the parser fixes A lands 3) scenario checks of facts on full nights
-- **Blockers / questions:** team lead: please pass the parser-bug list below to worker A (W-10)
+- **Phase:** tests only (TEAM.md 19:02). LLM path measured for W-12; hard/adversarial corpus added.
+- **Unit tests:** `tests/test_rules_features.py` 26/26
+- **Corpus, fallback (RULES_LLM=off, A's 22b8536):** 301/304 (orig 19/19, B 86/86, wide 171/171, **hard 25/28**)
+- **Corpus, LLM (gpt-5.4-mini, reasoning none):** 127/133 at 19:20 (orig+B+hard); hard set 27/28 on 22b8536
+- **OpenAI credit used by B so far:** about $0.40 at pessimistic prices ($1/M input, $0.25/M cached, $5/M output); B's cap is $1, the rest is for the graders
+- **Broken:** (1) LLM snaps an undefined/wrong window to a real keyword every time (20-min card count -> `f.card_30m`, 4/4 runs; "15 minutes, counting this transfer" -> `f.senders_to_cp_60m`); the invented-name guard can't see it. (2) LLM is not deterministic run-to-run. (3) parser: "had not been active for 400 days or more" -> `unknown.*` (silent wrong tree)
+- **Next 3 steps:** 1) re-run hard set with --llm after A's window guard lands (~$0.04) 2) paraphrases for each new fix 3) stop spending credit after that
+- **Blockers / questions:** team lead: pass the window-guard suggestion (entry 19:30) to worker A
 <!-- STATUS:END -->
 
 ---
@@ -31,3 +32,18 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
   Full want/got for each: run the corpus test above.
 - **Watcher items:** W-10 (B supplies the corpus; the parser fixes are A's), W-03 n/a (no deploy of app code).
 - **Next:** run `tests/test_rules_corpus.py --llm` against corpus_b when an LLM key is available locally (team lead decides; W-08 budget: 105 compiles, cached); add paraphrases for each parser fix A lands.
+
+### [19:30 BST] LLM path measured (W-12) + 28-case adversarial corpus
+- **Goal:** measure the primary compile path (OpenAI) on every corpus case, as W-12 asks, and test the "conflicting" texts a model tends to fix on its own; spend as little of the shared credit as possible.
+- **Changes:** new `tests/rules_corpus_hard.json` (28 cases): windows the table doesn't define (40-min failed logins, 45-min out_sum, 20-min card count, which must stay unknown), `f.failed_25m` vs a non-existent `failed_logins_25m`, reason that contradicts the condition (card payment declined "as mule activity"), suspicious signal with outcome approve+stop, DECLINE without freeze, last_active_days vs account_age_days, neq vs not(eq) vs one-element not_in, exact-case eq vs contains_any, typed values ("the string \"true\"", "the number 0", "the string \"30\""), not over an either-group, either of two both-groups, 3-level nesting with outcome first, prompt-injection-looking and outcome-word values inside quotes, Bangla, outcome split over three sentences. `tests/test_rules_corpus.py` (merged onto A's 22b8536 version, A's `_flat` kept): expected `unknown.*` is now checked strictly (every non-keyword fact counts as "unknown", the rest of the tree must match), so an unknown concept compiled to a REAL keyword fails; `--llm` now has a credit guard (`--max N`, default 150; `--only FILE`; 6 requests in flight) and prints real token usage read from each OpenAI response.
+- **Decisions:** keep `reasoning_effort` = none. Measured on the same 133 texts: none 127/133, 27.8 s, $0.171; low 124/133, 46.6 s, $0.155, and 23 compiles fell back to the hand parser because low was slower. Low fixed both window bugs on a 5-text probe, but not overall.
+- **Spec refs:** RL §1.6 item 5 (undefined window -> missing, never compute it), RL §1.7 (conventions), RL §1.4 (null, typed values), PS §11 (graded by effect).
+- **Tests:** offline `corpus: 301/304 fallback`, `compile with RULES_LLM=off ... OK`, `invented-keyword guard: OK`; `features: 26/26`. LLM full run (19:20, before 22b8536): `openai: 133 calls, 435700 input tokens (399360 cached), 6914 output tokens; pessimistic cost $0.171`, `corpus: 127/133 llm`. LLM hard set on 22b8536: `openai: 28 calls ... $0.036`, `rules_corpus_hard.json: 27/28`.
+- **Deploy:** not deployed (tests and log only).
+- **Problems / open questions (for worker A, via team lead):**
+  1. **Window snapping (LLM, repeatable, HIGH):** "3 or more card payments in the 20 minutes before this one" -> `f.card_30m` in 4 of 4 runs (want unknown: card windows are 5/10/15/30). "different accounts ... to this same payee in the 15 minutes before this one, counting this transfer" -> `f.senders_to_cp_60m` (2 runs) or the invented `f.senders_to_cp_15m` (want `f.senders_15m`). The invented-name guard only catches the second. **Suggested deterministic guard in compiler.py:** for every `f.*` leaf whose keyword has a minute window (the `window` field in `keywords.FEATURES`), require the text to contain "<window> minutes"; if not, treat the tree like an invented keyword (hand-parser repair, else unknown.*). That catches both bugs at no cost.
+  2. **Non-deterministic LLM output:** the same text gave different trees across runs: `event.rail` vs `rail` (an invented name, now caught by the guard), segment `ELDERLY` vs age_band `60+` for "the customer is elderly", `eq null` vs `is_missing` for "the memo is equal to null". `seed` doesn't make gpt-5.4-mini deterministic. Suggested prompt.py lines: "elderly" -> `event.customer.segment` ELDERLY (age band only for "aged …"); "is equal to null" -> `eq` with value null (only "is missing or null" -> `is_missing`); "is something other than" -> `neq` (not not_in); a window that isn't in the table -> `unknown.*`, never the nearest window.
+  3. **Parser (only matters when the LLM is down):** "the customer had not been active for 400 days or more before tonight" -> `unknown.the_customer_had_not_been_active` (want `event.customer.last_active_days gte 400`), a silent never-match; two nested hard texts return None (safe).
+- **Credit (W-08):** B spent about $0.40 (pessimistic) in total: probe 3 calls, full run 133, re-checks 10, low-effort 5+121, hard re-run 28. Real cost is likely lower (cached input). Further B runs: hard set only, about $0.04 each.
+- **Watcher items:** W-12 (data supplied: scores, every miss, cost), W-11 (B's corpus confirms A's parser fixes: corpus_b 86/86).
+- **Next:** re-run the hard set with --llm once A lands the window guard; then stop spending credit.
