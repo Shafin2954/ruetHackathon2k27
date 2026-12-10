@@ -3,8 +3,9 @@
 Strategy (deterministic and bounded in time):
   1. Outcome (decision, reason, freeze, stop) is read with fixed regexes: the desk always uses the same
      outcome words (RL §1.7 outcome table), so no model is needed for it.
-  2. The condition is compiled by an LLM (Gemini, temperature 0, JSON output) with the keyword table in the
-     prompt, then validated strictly (shape, ops, value types). Cached by exact text.
+  2. The condition is compiled by an LLM (OpenAI gpt-5.4-mini, reasoning off, JSON output; raced with Gemini
+     flash-lite when slow/failing) with the keyword table in the prompt, then validated strictly (shape, ops,
+     value types). Cached by exact text. (The Gemini key turned out to be free tier: 20 requests/day/model.)
   3. If the LLM fails/times out/returns invalid JSON, the hand-written parser (app/handparser.py) is tried.
   4. If both fail the rule gets a condition that never matches (logged). We never answer 422 for a partial
      failure: the expected answer is always the ACK (RL §1.8), so ACK + best effort scores more.
@@ -28,8 +29,8 @@ DECISIONS = {"APPROVE", "HOLD", "DECLINE"}
 REASONS = {"ACCOUNT_TAKEOVER", "MULE_ACTIVITY", "SOCIAL_ENGINEERING_SCAM", "CARD_TESTING",
            "DORMANT_REACTIVATION", "NONE"}
 COMPILE_BUDGET_S = float(os.environ.get("COMPILE_BUDGET_S", "6.0"))
-MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash")
-FALLBACK_MODEL = os.environ.get("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
+MODEL = os.environ.get("RULES_MODEL", "gpt-5.4-mini")            # OpenAI, reasoning_effort none
+FALLBACK_MODEL = os.environ.get("RULES_FALLBACK_MODEL", "gemini-3.5-flash-lite")  # Gemini free tier
 HEDGE_AFTER_S = float(os.environ.get("HEDGE_AFTER_S", "2.5"))
 NEVER = {"never": True}
 
@@ -128,17 +129,22 @@ def check_cond(c, depth=1):
 def _client_get():
     global _client
     if _client is None:
-        _client = httpx.AsyncClient(timeout=httpx.Timeout(COMPILE_BUDGET_S, connect=3.0))
+        _client = httpx.AsyncClient(timeout=httpx.Timeout(COMPILE_BUDGET_S, connect=3.0),
+                                    limits=httpx.Limits(max_keepalive_connections=32, keepalive_expiry=240.0))
     return _client
 
 
-def _gen_config(model):
-    cfg = {"temperature": 0, "responseMimeType": "application/json", "seed": 7}
-    if model.startswith("gemini-2.5"):
-        cfg["thinkingConfig"] = {"thinkingBudget": 0}
-    elif model.startswith("gemini-3"):
-        cfg["thinkingConfig"] = {"thinkingLevel": "minimal"}
-    return cfg
+async def warmup():
+    """Open the TLS connections to the LLM APIs before the first night (cold first compile took ~5 s on Render)."""
+    try:
+        if _openai_key():
+            await _client_get().get("https://api.openai.com/v1/models/" + MODEL,
+                                    headers={"Authorization": "Bearer " + _openai_key()}, timeout=10)
+        if _api_key():
+            await _client_get().get("https://generativelanguage.googleapis.com/v1beta/models/" + FALLBACK_MODEL,
+                                    headers={"x-goog-api-key": _api_key()}, timeout=10)
+    except Exception as e:  # noqa: BLE001
+        log.warning("LLM warmup failed: %s", e)
 
 
 async def _llm(text, model, timeout):
@@ -163,6 +169,42 @@ async def _llm(text, model, timeout):
     return json.loads(out)
 
 
+def _openai_key():
+    k = os.environ.get("OPENAI_API_KEY", "").strip().strip('"').strip("'")
+    if not k:
+        try:
+            with open(os.path.join(os.path.dirname(__file__), "..", ".env"), encoding="utf-8") as f:
+                for line in f:
+                    if line.startswith("OPENAI_API_KEY="):
+                        k = line.split("=", 1)[1].strip().strip('"').strip("'")
+        except OSError:
+            pass
+    return k
+
+
+async def _llm_openai(text, model, timeout):
+    key = _openai_key()
+    if not key:
+        raise RuntimeError("no OPENAI_API_KEY")
+    body = {
+        "model": model,
+        "messages": [{"role": "system", "content": SYSTEM_PROMPT},
+                     {"role": "user", "content": "Text: " + text + "\nOutput:"}],
+        "response_format": {"type": "json_object"},
+        "seed": 7,
+    }
+    if model.startswith("gpt-5") or model.startswith("gpt-6") or model.startswith("o"):
+        body["reasoning_effort"] = os.environ.get("OPENAI_REASONING", "none")
+    else:
+        body["temperature"] = 0
+    r = await _client_get().post("https://api.openai.com/v1/chat/completions", json=body,
+                                 headers={"Authorization": "Bearer " + key}, timeout=timeout)
+    if r.status_code != 200:
+        raise RuntimeError("openai %s: %s" % (r.status_code, r.text[:200]))
+    out = r.json()["choices"][0]["message"]["content"].strip()
+    return json.loads(out)
+
+
 def _merge(llm_obj, outcome):
     """Validate the LLM object and let the deterministic outcome win where it is unambiguous."""
     if not isinstance(llm_obj, dict) or "when" not in llm_obj:
@@ -182,7 +224,10 @@ async def _try_model(text, model, deadline, outcome):
     remaining = deadline - time.monotonic()
     if remaining < 0.5:
         raise RuntimeError("no time left")
-    obj = await _llm(text, model, timeout=remaining - 0.2)
+    if model.startswith(("gpt-", "o3", "o4")):
+        obj = await _llm_openai(text, model, timeout=remaining - 0.2)
+    else:
+        obj = await _llm(text, model, timeout=remaining - 0.2)
     res = _merge(obj, outcome)
     res["source"] = "llm:" + model
     return res

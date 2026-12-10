@@ -6,6 +6,7 @@ Request flow for POST /decide:
   -> sequencer: duplicate / mismatch / stale / buffer until its seq's turn -> engine pipeline -> response.
 One process, one event loop: all state is in memory in `SESSIONS`.
 """
+import asyncio
 import json
 import logging
 import os
@@ -16,6 +17,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
+from . import compiler
 from .engine import Night
 from .sequencer import Sequencer
 from .validation import MONEY, validate
@@ -23,11 +25,12 @@ from .validation import MONEY, validate
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 log = logging.getLogger("nightwatch")
 
-if not os.environ.get("GEMINI_API_KEY") and not os.path.exists(os.path.join(os.path.dirname(__file__), "..", ".env")):
-    # W-06: without the key every rule text falls back to the hand-written parser (or never matches)
-    log.warning("GEMINI_API_KEY is NOT set: rule texts cannot be compiled by Gemini; fallback parser only")
-else:
-    log.info("GEMINI_API_KEY present")
+_has_env_file = os.path.exists(os.path.join(os.path.dirname(__file__), "..", ".env"))
+for _k in ("OPENAI_API_KEY", "GEMINI_API_KEY"):
+    if os.environ.get(_k) or _has_env_file:
+        log.info("%s present", _k)
+    else:   # W-06: without keys rule texts can only be compiled by the hand-written fallback parser
+        log.warning("%s is NOT set: the LLM compile path using it is disabled", _k)
 
 SESSIONS = {}                 # session_id -> Sequencer (seq.night is the Night)
 SESSION_IDLE_GC_S = 6 * 3600
@@ -86,7 +89,18 @@ async def decide(request: Request):
     return JSONResponse(body, status_code=status)
 
 
-app = Starlette(routes=[
+async def _keep_warm():
+    """Re-open the Gemini connection every 3 minutes so a night's first compile never pays the TLS handshake."""
+    while True:
+        await compiler.warmup()
+        await asyncio.sleep(180)
+
+
+async def on_startup():
+    asyncio.ensure_future(_keep_warm())
+
+
+app = Starlette(on_startup=[on_startup], routes=[
     Route("/health", health, methods=["GET", "HEAD"]),
     Route("/decide", decide, methods=["POST"]),
 ])

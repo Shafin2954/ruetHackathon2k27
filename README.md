@@ -28,7 +28,7 @@ Night = bank state + pipeline (app/engine.py)
   │  4 rules (below)                   5 hold capacity per Dhaka hour        6 FREEZE                7 apply money, store
   ▼
 Rules (worker B's modules)
-  app/compiler.py + app/prompt.py   English rule text → condition tree (Gemini, temperature 0, cached, validated; fallback parser)
+  app/compiler.py + app/prompt.py   English rule text → condition tree (OpenAI gpt-5.4-mini / Gemini backup, cached, validated; fallback parser)
   app/evaluator.py                  operators with strict JSON types, missing-fact semantics, stop, multi-rule combination
   app/features.py + app/keywords.py every built-in fact and f.* feature of the keyword table, computed from the night's history
 ```
@@ -49,7 +49,7 @@ Key design points (details and spec references in [`log.md`](log.md)):
   APPROVE debits (and credits the receiving account of an INTERNAL transfer). Analyst verdicts release (FRAUD) or capture
   (LEGIT) an open hold; a FRAUD verdict on a transfer marks its payee as `counterparty.confirmed_fraud` for the rest of the night.
 - **Rules.** Outcome words are fixed by the desk's conventions, so decision/reason/freeze/stop are read with regexes; the
-  condition is compiled by Gemini with the keyword table in the prompt and validated strictly. Compilation of a
+  condition is compiled by an LLM (OpenAI, Gemini as backup) with the keyword table in the prompt and validated strictly. Compilation of a
   SESSION_START / RULES_UPDATE starts the moment it arrives, before its seq's turn, to stay far below the 8 s limit.
 - **Multi-rule combination** (not stated explicitly in the pack): strictest decision wins (DECLINE > HOLD > APPROVE),
   reason codes of matched rules in evaluation order. One function: `evaluator.combine()`.
@@ -58,7 +58,7 @@ Key design points (details and spec references in [`log.md`](log.md)):
 
 ```bash
 pip install -r requirements.txt
-cp .env.example .env            # put GEMINI_API_KEY=... in it (never commit it)
+cp .env.example .env            # put OPENAI_API_KEY=... and GEMINI_API_KEY=... in it (never commit it)
 uvicorn app.main:app --port 8000 --workers 1
 ```
 
@@ -78,7 +78,7 @@ On Windows use `127.0.0.1`, not `localhost` (each `localhost` request waits 2 s 
 ## Deploy
 Render web service `night-watch-sh54` (free plan, Singapore), auto-deploy from `main`:
 build `pip install -r requirements.txt`, start `uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1 --timeout-keep-alive 75`.
-Env vars (set in the Render dashboard, never in git): `GEMINI_API_KEY`, `PYTHON_VERSION=3.12.10`.
+Env vars (set in the Render dashboard, never in git): `OPENAI_API_KEY`, `GEMINI_API_KEY`, `PYTHON_VERSION=3.12.10`.
 An external monitor pings `/health` every 5 minutes so the free instance never idles out.
 
 ## AI assistants used
@@ -86,8 +86,10 @@ An external monitor pings `/health` every 5 minutes so the free instance never i
   pipeline, deploy, core scenario nights, README) and the watcher agent (repo rules, reviews, replay harness, spec checklist).
 - **Worker B's assistant** (teammate 2): rules module (compiler, prompt, evaluator, features, fallback parser). _B: name it here._
 - **QA teammate's assistant** (if any): scenario nights. _QA: name it here._
-- **Google Gemini at runtime**: the service calls the Gemini API (`gemini-3.5-flash`, raced with `gemini-3.5-flash-lite` when slow)
-  to turn each English rule text into a condition tree (temperature 0, JSON output, validated, cached).
+- **OpenAI at runtime**: the service calls `gpt-5.4-mini` (reasoning off, JSON output) to turn each English rule text into a
+  condition tree; validated against the keyword table and cached by text.
+- **Google Gemini at runtime**: `gemini-3.5-flash-lite` is raced against OpenAI when OpenAI is slow or fails
+  (the Gemini key is free tier, so it is only a backup); `gemini-3.5-flash` was used during development.
 
 ## Team
 _TBD by the team lead._

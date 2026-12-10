@@ -4,14 +4,14 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** core complete + core scenario nights green; rules files handed to worker B (TEAM.md 18:48); waiting for Render key
+- **Phase:** core done; rules compile switched to OpenAI (Gemini key is free tier); A keeps the rules files (B not started by 19:00, TEAM.md); next: hand-written fallback parser
 - **Live URL:** https://night-watch-sh54.onrender.com  (Render Free, Singapore, service `night-watch-sh54`, auto-deploy from `main`)
-- **Last replay (local):** Night 0 `checks 40/40`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; CORE-ISO `77/77`; `--dup` identical on all
-- **Last replay (live, 18:48):** Night 0 `checks 33/40` (seq 6 rules not compiled: `GEMINI_API_KEY` missing on Render); CORE-RUSH `checks 190/190, max latency 1108ms`
-- **Working:** validation, sessions, ordering + gap timeout, duplicates/mismatch/stale, ledger, pipeline 1-7, holds/capacity, verdicts, freeze, facts, Gemini compile
-- **Broken / missing:** live rule compile (key), fallback parser (worker B)
-- **Next 3 steps:** 1) live replay once the key is set 2) latency/robustness review of the core (8 s budget under compile + gaps) 3) take over the fallback parser if B is not running by 19:00 (TEAM.md)
-- **Blockers / questions for team lead:** (a) Render dashboard -> `night-watch-sh54` -> Environment: add `GEMINI_API_KEY` = the FULL key (starts with `AQ.`; the local `.env` copy lacks it); (b) UptimeRobot / cron-job.org monitor on `https://night-watch-sh54.onrender.com/health` every 5 min until 12 Dec 22:00
+- **Last replay (local, 19:00):** Night 0 `checks 40/40`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; CORE-ISO `77/77`; `--dup` identical on all
+- **Last replay (live, 18:52, Gemini build):** Night 0 `40/40`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; CORE-ISO `77/77`; dup identical on all
+- **Working:** everything in PS §5-§10 + LLM rule compile (OpenAI primary)
+- **Broken / missing:** hand-written fallback parser (needed when the LLMs fail or run out of quota)
+- **Next 3 steps:** 1) live replay after the team lead adds `OPENAI_API_KEY` on Render 2) `app/fallback_parser.py` 3) rule corpus tests
+- **Blockers / questions for team lead:** (a) Render -> `night-watch-sh54` -> Environment: add `OPENAI_API_KEY` (same as your `.env`); (b) uptime pinger on `/health` every 5 min (guide given in chat)
 <!-- STATUS:END -->
 
 ---
@@ -114,3 +114,17 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** W-06 still waits for `GEMINI_API_KEY` on Render.
 - **Watcher items:** W-03: local replays above; W-06 open (team lead).
 - **Next:** core latency review; fallback parser if B has not started by 19:00.
+
+### [19:02 BST] Gemini free-tier quota hit -> OpenAI primary; connection warm-up
+- **Goal:** keep rule compilation working for 48 h of grading.
+- **Changes:** `app/compiler.py`: new OpenAI provider (`_llm_openai`, chat completions, JSON mode, `reasoning_effort: none`, seed 7); primary model `gpt-5.4-mini`, hedge/fallback `gemini-3.5-flash-lite` (env `RULES_MODEL`, `RULES_FALLBACK_MODEL`); `httpx` keep-alive 240 s; `warmup()` opens the TLS connections. `app/main.py`: startup task re-warms the LLM connections every 3 min; startup log says which keys are present (W-06). `README.md` / `.env.example`: OpenAI added (AI assistants used, env vars).
+- **Decisions:**
+  - Local test run got `429 GenerateRequestsPerDayPerProjectPerModel-FreeTier = 20` from Gemini: the team lead's Gemini key is free tier (20 requests/day/model), which grading would exhaust in minutes. Team lead added an OpenAI key ($27 credit). Benchmarked on a 16-text paraphrase corpus (nested not/any/all, typed values "the number 1" / "the string", unknown concepts, empty lists, Bangla contains_any, enum plain words): `gpt-5.4-mini` 16/16 semantically exact (one equivalent extra `all` nesting), avg 1.5 s, max 2.0 s; `gpt-4.1-mini` 14/16, avg 3.4 s; `gemini-3.5-flash` 16/16 (before the quota ran out). Cost is ~a few tenths of a cent per rule text and every text is cached, so the credit covers far more than the grading run.
+  - First compile after a deploy took 5.1 s on Render (cold TLS/DNS) vs 1.1-1.7 s warm (measured live with fresh texts: 3 rules 1.08-1.40 s, 8 rules 1.19-1.70 s), hence the warm-up loop.
+  - B had not started by 19:00, so per `docs/TEAM.md` A keeps the rules files (compiler, prompt, evaluator, features, keywords) and writes the fallback parser.
+- **Spec refs:** PS §5.1/§12 (8 s), RL §1.8 (compile counts toward the 8 s).
+- **Tests:** local, all nights green with gpt-5.4-mini: `REPLAY P-03: checks 40/40`, `CORE-LEDGER 116/116`, `CORE-ORDER 85/85`, `CORE-RUSH 190/190`, `CORE-ISO 77/77`, duplicates identical everywhere. Live 18:52 (Gemini build): every night 100%.
+- **Deploy:** pushed; live compile needs `OPENAI_API_KEY` in Render (otherwise falls to the Gemini free quota, then never-match).
+- **Problems / open questions:** fallback parser still missing; Gemini quota resets in ~19 h.
+- **Watcher items:** W-06: keys are now in the team lead's hands (OpenAI on Render); fallback parser is next (A, since B is absent). W-03: replays above.
+- **Next:** fallback parser.
