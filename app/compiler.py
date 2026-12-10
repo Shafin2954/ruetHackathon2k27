@@ -33,6 +33,7 @@ COMPILE_BUDGET_S = float(os.environ.get("COMPILE_BUDGET_S", "6.0"))
 MODEL = os.environ.get("RULES_MODEL", "gpt-5.4-mini")            # OpenAI, reasoning_effort none
 FALLBACK_MODEL = os.environ.get("RULES_FALLBACK_MODEL", "gemini-3.5-flash-lite")  # Gemini free tier
 HEDGE_AFTER_S = float(os.environ.get("HEDGE_AFTER_S", "2.5"))
+PRIMARY_ALONE_S = float(os.environ.get("PRIMARY_ALONE_S", "4.5"))   # OpenAI wait when the hand parser has a tree
 NEVER = {"never": True}
 
 _cache = {}        # text -> compiled dict (without id)
@@ -234,15 +235,24 @@ async def _try_model(text, model, deadline, outcome):
     return res
 
 
-async def _llm_hedged(text, deadline, outcome, errors):
-    """Primary model first; start the fallback model if the primary errors or is slow. First valid wins."""
+async def _llm_hedged(text, deadline, outcome, errors, hedge=True):
+    """Primary model first; start the fallback model if the primary errors or is slow (only when hedge=True).
+    First valid wins."""
     primary = asyncio.ensure_future(_try_model(text, MODEL, deadline, outcome))
     tasks = {primary}
     secondary = None
     try:
+        started = time.monotonic()
         while tasks:
-            timeout = None if secondary else max(0.0, HEDGE_AFTER_S)
+            remaining = deadline - time.monotonic()         # hard deadline: httpx timeouts are per read, not total
+            if remaining <= 0:
+                errors.append("llm: deadline")
+                return None
+            timeout = remaining if (secondary or not hedge) else \
+                max(0.0, min(remaining, started + HEDGE_AFTER_S - time.monotonic()))
             done, _ = await asyncio.wait(tasks, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+            if not done and (secondary is not None or not hedge):
+                continue                                    # loop re-checks the deadline
             if not done and secondary is None:
                 secondary = asyncio.ensure_future(_try_model(text, FALLBACK_MODEL, deadline, outcome))
                 tasks.add(secondary)
@@ -252,7 +262,7 @@ async def _llm_hedged(text, deadline, outcome, errors):
                 if t.exception() is None:
                     return t.result()
                 errors.append(str(t.exception())[:200])
-                if secondary is None:
+                if secondary is None and hedge:
                     secondary = asyncio.ensure_future(_try_model(text, FALLBACK_MODEL, deadline, outcome))
                     tasks.add(secondary)
         return None
@@ -298,18 +308,26 @@ def _hand(text):
 async def _compile_text(text, deadline):
     outcome = extract_outcome(text)
     errors = []
+    # The hand parser is instant. If it understood the text, OpenAI runs alone (capped at PRIMARY_ALONE_S) and the
+    # parser's tree is the fallback; the Gemini free-tier model (unmeasured accuracy, 20 requests/day) is only raced
+    # in for texts the parser cannot read.
+    try:
+        hand_first = _hand(text)
+    except Exception as e:  # noqa: BLE001
+        hand_first = None
+        errors.append("hand: %s" % e)
     if os.environ.get("RULES_LLM", "on") != "off":      # RULES_LLM=off: test the fallback parser alone
         try:
-            res = await _llm_hedged(text, deadline, outcome, errors)
+            if hand_first is not None:
+                res = await _llm_hedged(text, min(deadline, time.monotonic() + PRIMARY_ALONE_S), outcome, errors, hedge=False)
+            else:
+                res = await _llm_hedged(text, deadline, outcome, errors)
             if res is not None:
                 bad = _bad_facts(res["when"])
                 if not bad:
                     return res
                 # the LLM made up a keyword name: the hand parser's tree wins if it understood the whole text
-                try:
-                    hand = _hand(text)
-                except Exception:  # noqa: BLE001
-                    hand = None
+                hand = dict(hand_first) if hand_first is not None else None
                 if hand is not None and not _bad_facts(hand["when"]):
                     hand["source"] = "hand:repair"
                     log.warning("LLM used unknown keywords %s; using the fallback parser's tree for %r", sorted(bad), text[:120])
@@ -318,16 +336,11 @@ async def _compile_text(text, deadline):
                 return res
         except Exception as e:  # noqa: BLE001
             errors.append("llm: %s" % e)
-    try:
-        from .fallback_parser import parse_rule
-        res = parse_rule(text)
-        if res is not None:
-            res["when"] = check_cond(res["when"])
-            res["source"] = "hand"
-            log.warning("compiled by the fallback parser: %r", text[:120])
-            return res
-    except Exception as e:  # noqa: BLE001
-        errors.append("hand: %s" % e)
+    if hand_first is not None:
+        res = dict(hand_first)
+        res["source"] = "hand"
+        log.warning("compiled by the fallback parser: %r (%s)", text[:120], errors)
+        return res
     log.error("compile failed for %r: %s", text[:120], errors)
     return None
 

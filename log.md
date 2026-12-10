@@ -11,7 +11,8 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Rule corpora (276 texts):** fallback parser `276/276` (A 19/19, B 86/86, wide 171/171); LLM path (OpenAI only, no hedge) `275/276`, the one "miss" is equivalent (adds `event.type eq TRANSFER` beside `rail eq RTGS`); B's feature tests `26/26`
 - **Working:** everything in PS §5-§10 + rule compile with three layers
 - **Broken / missing:** nothing known
-- **Next 3 steps:** 1) react to watcher review of 22b8536 2) more paraphrase variety if B/QA add texts 3) feature freeze 21:30, final live replay, FINAL status
+- **Work for worker B:** `logs/tasks-for-worker-b.md` (blind corpus C, feature edge cases, engine-level facts test); B reports bugs in `logs/worker-b-rules.md` under "Bugs for worker A"
+- **Next 3 steps:** 1) live replay of this deploy 2) fix whatever B/QA/watcher report 3) feature freeze 21:30, final live replay, FINAL status
 - **Blockers / questions for team lead:** (a) uptime pinger on `/health` every 5 min (guide given in chat): please confirm it is set; (b) optional (W-09): Render -> `night-watch-sh54` -> Settings -> Build Filters -> Ignored paths `*.md`, `logs/**`, `docs/**`, `tests/**`, `tools/**`
 <!-- STATUS:END -->
 
@@ -189,3 +190,17 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** none.
 - **Watcher items:** W-10, W-11, W-12 (see 19:25 entry) now also verified live by this replay.
 - **Next:** watcher review; feature freeze 21:30.
+
+### [19:33 BST] Compile policy: Gemini only when the parser can't read the text; hard LLM deadline; tasks for B
+- **Goal:** stop an unmeasured, quota-limited model (Gemini flash-lite free tier) from deciding rules when we have a measured answer, and make sure a hanging LLM can never push a compile past the 8 s limit.
+- **Changes:** `app/compiler.py`:
+  - `_compile_text` now runs the hand parser FIRST (microseconds). If it understood the text: OpenAI runs alone, capped at `PRIMARY_ALONE_S` = 4.5 s, and on error/timeout the parser's tree is used; no Gemini call. If the parser cannot read the text: as before, OpenAI first, Gemini flash-lite raced in after 2.5 s or on an OpenAI error, first valid wins. The final fallback reuses the parser result instead of parsing twice.
+  - `_llm_hedged` has a hard deadline of its own: before, it relied on httpx timeouts, but those apply per read/connect, not to the whole request, so a trickling response could run past the budget.
+  - New file `logs/tasks-for-worker-b.md` (A's file): B's next tasks, at the user's request ("if you find anything to do by worker B, push it to an md file").
+- **Decisions:** OpenAI stays primary (it handles wording the parser was not tuned for); on the corpora the parser is 276/276 and OpenAI 275/276 (1 equivalent), while Gemini flash-lite was never measured and has 20 requests/day. So the parser outranks Gemini, but not OpenAI.
+- **Spec refs:** PS (8 s limit per request); RL §1.8.
+- **Tests:** offline policy test with fake models (no network): parser tree + OpenAI ok -> `llm:gpt-5.4-mini` 0.0 s; parser tree + OpenAI hangs -> `hand` at 4.5 s, no Gemini call; parser tree + OpenAI error -> `hand` 0.0 s; parser can't read + OpenAI hangs -> Gemini at 2.5 s; parser can't read + OpenAI error -> Gemini 0.0 s; parser can't read + both hang -> None at 6.0 s (rule gets the never-matching condition). `tests/test_rules_corpus.py` -> `corpus: 276/276`, offline compile OK, guard OK. Local replay on `RULES_LLM=off` and LLM servers: Night 0 `40/40`, CORE-ISO `77/77`, CORE-LEDGER `116/116`, CORE-ORDER `85/85`, CORE-RUSH `190/190`, duplicates identical on all.
+- **Deploy:** this push auto-deploys; live replay in the next entry.
+- **Problems / open questions:** none.
+- **Watcher items:** W-08 (fewer Gemini calls: only for texts the parser can't read).
+- **Next:** live replay; then handle B's reports.
