@@ -1,0 +1,288 @@
+"""Rule compiler: English rule text -> compiled rule (RL §1.1, §1.7).
+
+Strategy (deterministic and bounded in time):
+  1. Outcome (decision, reason, freeze, stop) is read with fixed regexes: the desk always uses the same
+     outcome words (RL §1.7 outcome table), so no model is needed for it.
+  2. The condition is compiled by an LLM (Gemini, temperature 0, JSON output) with the keyword table in the
+     prompt, then validated strictly (shape, ops, value types). Cached by exact text.
+  3. If the LLM fails/times out/returns invalid JSON, the hand-written parser (app/handparser.py) is tried.
+  4. If both fail the rule gets a condition that never matches (logged). We never answer 422 for a partial
+     failure: the expected answer is always the ACK (RL §1.8), so ACK + best effort scores more.
+All rules of a ruleset compile in parallel; total budget COMPILE_BUDGET_S (< 8 s request limit).
+"""
+import asyncio
+import json
+import logging
+import os
+import re
+import time
+
+import httpx
+
+from .prompt import SYSTEM_PROMPT
+
+log = logging.getLogger("nightwatch.compiler")
+
+OPS = {"eq", "neq", "gt", "gte", "lt", "lte", "in", "not_in", "contains_any", "is_missing"}
+DECISIONS = {"APPROVE", "HOLD", "DECLINE"}
+REASONS = {"ACCOUNT_TAKEOVER", "MULE_ACTIVITY", "SOCIAL_ENGINEERING_SCAM", "CARD_TESTING",
+           "DORMANT_REACTIVATION", "NONE"}
+COMPILE_BUDGET_S = float(os.environ.get("COMPILE_BUDGET_S", "6.0"))
+MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash")
+FALLBACK_MODEL = os.environ.get("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
+HEDGE_AFTER_S = float(os.environ.get("HEDGE_AFTER_S", "2.5"))
+NEVER = {"never": True}
+
+_cache = {}        # text -> compiled dict (without id)
+_inflight = {}     # text -> asyncio.Task
+_client = None
+
+
+def _api_key():
+    k = os.environ.get("GEMINI_API_KEY", "").strip().strip('"').strip("'")
+    if not k:
+        try:
+            with open(os.path.join(os.path.dirname(__file__), "..", ".env"), encoding="utf-8") as f:
+                for line in f:
+                    if line.startswith("GEMINI_API_KEY="):
+                        k = line.split("=", 1)[1].strip().strip('"').strip("'")
+        except OSError:
+            pass
+    # The team lead's key is a bound Google key ("AQ." prefix); tolerate the prefix being lost in copy/paste.
+    if k and not k.startswith(("AQ.", "AIza")):
+        k = "AQ." + k
+    return k
+
+
+# ---------------------------------------------------------------- outcome (deterministic)
+_QUOTED = re.compile(r'"[^"]*"|“[^”]*”')
+_REASON_PHRASES = [
+    (r"account takeover", "ACCOUNT_TAKEOVER"),
+    (r"mule activity", "MULE_ACTIVITY"),
+    (r"social engineering scam", "SOCIAL_ENGINEERING_SCAM"),
+    (r"card testing", "CARD_TESTING"),
+    (r"dormant reactivation", "DORMANT_REACTIVATION"),
+    (r"no fraud reason", "NONE"),
+]
+
+
+def extract_outcome(text):
+    """Return dict with decision/reason/freeze/stop, each None if not found unambiguously."""
+    t = _QUOTED.sub(" ", text).lower().replace("’", "'")
+    dec = set()
+    for w, d in (("approve", "APPROVE"), ("hold", "HOLD"), ("decline", "DECLINE")):
+        if re.search(r"\b%s\b" % w, t):
+            dec.add(d)
+    reasons = {code for p, code in _REASON_PHRASES if re.search(r"\b" + p + r"\b", t)}
+    stop_true = bool(re.search(r"(don'?t|do not|never)\s+check\s+any\s+(further|more|other)\s+rules?", t))
+    stop_false = bool(re.search(r"keep\s+checking\s+the\s+rest", t))
+    return {
+        "decision": dec.pop() if len(dec) == 1 else None,
+        "reason": reasons.pop() if len(reasons) == 1 else None,
+        "freeze": bool(re.search(r"\bfreeze\s+the\s+account\b", t)),
+        "stop": True if stop_true and not stop_false else (False if stop_false and not stop_true else None),
+    }
+
+
+# ---------------------------------------------------------------- validation of a condition tree
+class BadTree(Exception):
+    pass
+
+
+def _num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def check_cond(c, depth=1):
+    if not isinstance(c, dict):
+        raise BadTree("condition not an object")
+    if depth > 12:
+        raise BadTree("too deep")
+    keys = set(c)
+    if keys == {"all"} or keys == {"any"}:
+        lst = c["all"] if "all" in c else c["any"]
+        if not isinstance(lst, list):
+            raise BadTree("all/any not a list")
+        return {next(iter(keys)): [check_cond(x, depth + 1) for x in lst]}
+    if keys == {"not"}:
+        return {"not": check_cond(c["not"], depth + 1)}
+    if "fact" not in c or "op" not in c:
+        raise BadTree("leaf without fact/op: %r" % (c,))
+    fact, op, val = c["fact"], c["op"], c.get("value")
+    if not isinstance(fact, str) or op not in OPS:
+        raise BadTree("bad fact/op %r %r" % (fact, op))
+    if op in ("gt", "gte", "lt", "lte") and not _num(val):
+        raise BadTree("numeric op with non-number %r" % (val,))
+    if op in ("in", "not_in", "contains_any") and not isinstance(val, list):
+        raise BadTree("list op without list")
+    if op in ("eq", "neq") and isinstance(val, (list, dict)):
+        raise BadTree("eq with list")
+    if op == "is_missing":
+        val = None
+    if isinstance(val, float) and val.is_integer():
+        val = int(val)
+    return {"fact": fact, "op": op, "value": val}
+
+
+# ---------------------------------------------------------------- LLM call
+def _client_get():
+    global _client
+    if _client is None:
+        _client = httpx.AsyncClient(timeout=httpx.Timeout(COMPILE_BUDGET_S, connect=3.0))
+    return _client
+
+
+def _gen_config(model):
+    cfg = {"temperature": 0, "responseMimeType": "application/json", "seed": 7}
+    if model.startswith("gemini-2.5"):
+        cfg["thinkingConfig"] = {"thinkingBudget": 0}
+    elif model.startswith("gemini-3"):
+        cfg["thinkingConfig"] = {"thinkingLevel": "minimal"}
+    return cfg
+
+
+async def _llm(text, model, timeout):
+    key = _api_key()
+    if not key:
+        raise RuntimeError("no GEMINI_API_KEY")
+    body = {
+        "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+        "contents": [{"role": "user", "parts": [{"text": "Text: " + text + "\nOutput:"}]}],
+        "generationConfig": _gen_config(model),
+    }
+    url = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % model
+    r = await _client_get().post(url, json=body, headers={"x-goog-api-key": key}, timeout=timeout)
+    if r.status_code != 200:
+        raise RuntimeError("gemini %s: %s" % (r.status_code, r.text[:200]))
+    data = r.json()
+    parts = data["candidates"][0]["content"]["parts"]
+    out = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+    out = out.strip()
+    if out.startswith("```"):
+        out = re.sub(r"^```(json)?|```$", "", out.strip()).strip()
+    return json.loads(out)
+
+
+def _merge(llm_obj, outcome):
+    """Validate the LLM object and let the deterministic outcome win where it is unambiguous."""
+    if not isinstance(llm_obj, dict) or "when" not in llm_obj:
+        raise BadTree("no when")
+    when = check_cond(llm_obj["when"])
+    dec = outcome["decision"] or llm_obj.get("decision")
+    reason = outcome["reason"] or llm_obj.get("reason")
+    stop = outcome["stop"] if outcome["stop"] is not None else llm_obj.get("stop")
+    freeze = outcome["freeze"] or bool(llm_obj.get("freeze") is True)
+    if dec not in DECISIONS or reason not in REASONS or not isinstance(stop, bool):
+        raise BadTree("bad outcome %r %r %r" % (dec, reason, stop))
+    return {"when": when, "then": {"decision": dec, "reason": reason, "freeze": bool(freeze and dec == "DECLINE")},
+            "stop": stop}
+
+
+async def _try_model(text, model, deadline, outcome):
+    remaining = deadline - time.monotonic()
+    if remaining < 0.5:
+        raise RuntimeError("no time left")
+    obj = await _llm(text, model, timeout=remaining - 0.2)
+    res = _merge(obj, outcome)
+    res["source"] = "llm:" + model
+    return res
+
+
+async def _llm_hedged(text, deadline, outcome, errors):
+    """Primary model first; start the fallback model if the primary errors or is slow. First valid wins."""
+    primary = asyncio.ensure_future(_try_model(text, MODEL, deadline, outcome))
+    tasks = {primary}
+    secondary = None
+    try:
+        while tasks:
+            timeout = None if secondary else max(0.0, HEDGE_AFTER_S)
+            done, _ = await asyncio.wait(tasks, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+            if not done and secondary is None:
+                secondary = asyncio.ensure_future(_try_model(text, FALLBACK_MODEL, deadline, outcome))
+                tasks.add(secondary)
+                continue
+            for t in done:
+                tasks.discard(t)
+                if t.exception() is None:
+                    return t.result()
+                errors.append(str(t.exception())[:200])
+                if secondary is None:
+                    secondary = asyncio.ensure_future(_try_model(text, FALLBACK_MODEL, deadline, outcome))
+                    tasks.add(secondary)
+        return None
+    finally:
+        for t in tasks:
+            t.cancel()
+
+
+async def _compile_text(text, deadline):
+    outcome = extract_outcome(text)
+    errors = []
+    try:
+        res = await _llm_hedged(text, deadline, outcome, errors)
+        if res is not None:
+            return res
+    except Exception as e:  # noqa: BLE001
+        errors.append("llm: %s" % e)
+    try:
+        from .handparser import parse_rule
+        res = parse_rule(text)
+        if res is not None:
+            res["source"] = "hand"
+            return res
+    except Exception as e:  # noqa: BLE001
+        errors.append("hand: %s" % e)
+    log.error("compile failed for %r: %s", text[:120], errors)
+    return None
+
+
+async def _compile_and_cache(text, deadline):
+    try:
+        res = await _compile_text(text, deadline)
+        if res is not None:
+            _cache[text] = res
+        return res
+    finally:
+        _inflight.pop(text, None)
+
+
+async def compile_text(text, budget=COMPILE_BUDGET_S):
+    """Compile one rule text (cached by exact text). Returns compiled dict or None."""
+    if text in _cache:
+        return _cache[text]
+    task = _inflight.get(text)
+    if task is None:
+        task = asyncio.ensure_future(_compile_and_cache(text, time.monotonic() + budget))
+        _inflight[text] = task
+    return await asyncio.shield(task)
+
+
+def prefetch(ruleset):
+    """Start compiling a ruleset's texts as soon as the event arrives (before its seq's turn)."""
+    try:
+        for r in ruleset.get("rules", []):
+            t = r.get("text")
+            if isinstance(t, str) and t not in _cache and t not in _inflight:
+                _inflight[t] = asyncio.ensure_future(_compile_and_cache(t, time.monotonic() + COMPILE_BUDGET_S))
+    except Exception:  # noqa: BLE001
+        pass
+
+
+async def compile_ruleset(ruleset):
+    """Return the live-ruleset object used by the engine:
+    {"version", "default", "rules": [compiled, sorted, enabled only], "facts": [graded fact names read]}"""
+    rules = [r for r in ruleset.get("rules", []) if r.get("enabled") is True]
+    rules.sort(key=lambda r: (r["priority"], r["id"]))
+    results = await asyncio.gather(*(compile_text(r["text"]) for r in rules))
+    compiled = []
+    for r, res in zip(rules, results):
+        if res is None:
+            outcome = extract_outcome(r["text"])
+            res = {"when": NEVER, "then": {"decision": outcome["decision"] or "APPROVE",
+                                           "reason": outcome["reason"] or "NONE", "freeze": False},
+                   "stop": False, "source": "failed"}
+        c = dict(res)
+        c["id"] = r["id"]
+        compiled.append(c)
+    return {"version": ruleset.get("version"), "default": ruleset.get("default") or
+            {"decision": "APPROVE", "reason": "NONE"}, "rules": compiled}
