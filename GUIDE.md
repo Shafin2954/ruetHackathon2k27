@@ -46,7 +46,7 @@ Digest of every trap: `docs/SPEC_CHECKLIST.md`. Practice night with exact expect
 | Who | Role | Owns (only the owner edits) | Writes their log in |
 |---|---|---|---|
 | Team lead + Claude session | **Worker A: core server** | `app/main.py`, `app/validation.py`, `app/sequencer.py`, `app/engine.py`, `app/timeutil.py`, `requirements.txt`, deploy files, `README.md` | `log.md` (also the overall STATUS block) |
-| Teammate 2 + Claude Pro | **Worker B: rules module** | `app/compiler.py`, `app/prompt.py`, `app/evaluator.py`, `app/features.py`, `app/keywords.py`, `app/fallback_parser.py`, `tests/test_rules*.py` (after handover, see `docs/TEAM.md`) | `logs/worker-b-rules.md` |
+| Teammate 2 + Claude Pro | **Worker B: rules module** | `app/compiler.py`, `app/prompt.py`, `app/evaluator.py`, `app/features.py`, `app/keywords.py`, `app/handparser.py`, `tests/test_rules*.py` (after handover, see `docs/TEAM.md`) | `logs/worker-b-rules.md` |
 | Teammate 3 | **QA / ops** | `tests/nights/*.json`, `docs/VIDEO_SCRIPT.md` | `logs/qa.md` |
 | Team lead + Claude session | **Watcher** (reviews every push) | `WATCHER.md`, `GUIDE.md`, `docs/`, `tools/`, `.githooks/` | `WATCHER.md` |
 
@@ -95,7 +95,7 @@ python tools/replay_night.py --base http://localhost:8000 tests/nights/*.json
 ## 4. Git rules (these are what keep us from losing time)
 
 1. Everyone commits straight to `main`. **Before every commit:** `git pull --rebase --autostash origin main`. **Push right after.**
-2. **Add only your own files** (`git add app/fallback_parser.py logs/worker-b-rules.md`, not `git add -A`).
+2. **Add only your own files** (`git add app/handparser.py logs/worker-b-rules.md`, not `git add -A`).
 3. **Every commit must update your log file** (`log.md`, `logs/worker-b-rules.md` or `logs/qa.md`). The hook rejects it otherwise.
 4. Commit message: `<area>: <what>`, e.g. `rules: f.out_count_{N}m windows`, `qa: duplicates night`.
 5. **Never** `--no-verify`, never `push --force`, never delete remote branches.
@@ -140,11 +140,18 @@ Answer by id in your log ("Addressed W-07: …" or "Disagree with W-07 because �
 
 ### 6a. Worker B: rules module (teammate 2, Claude Pro)
 
+> **19:02 update:** you were not running by 19:00, so worker A keeps the rules files and writes the hand parser itself.
+> **If you join now, work on tests only:** `tests/rules_corpus.json` (many paraphrased rule texts + the exact compiled JSON you
+> expect, per Rule Language §1.7 and §2) and `tests/test_rules*.py` (one unit test per keyword-table feature). Run them against
+> the existing code, and send every failure to the team lead (who forwards it to worker A). Don't edit any `app/` file.
+> The rule compiler now calls OpenAI `gpt-5.4-mini` first (env `OPENAI_API_KEY`); ask the team lead for a key privately if you
+> want to run the LLM path locally. The rest of this section describes the original plan.
+
 Your area is worth **~32 marks** (facts/features 18 + rule engine 14). Worker A already shipped engine v1 with a Gemini compiler,
 evaluator and features that pass Night 0 locally. **You take over those files and make them robust**; you never touch the server code.
 
 **You own:** `app/compiler.py`, `app/prompt.py`, `app/evaluator.py`, `app/features.py`, `app/keywords.py`, a new
-`app/fallback_parser.py`, `tests/test_rules*.py`, `tests/rules_corpus*.json`. Your first commit to `logs/worker-b-rules.md` is the
+`app/handparser.py`, `tests/test_rules*.py`, `tests/rules_corpus*.json`. Your first commit to `logs/worker-b-rules.md` is the
 handover; after it, worker A stops editing these files.
 
 **Frozen interface** (used by `app/engine.py`; don't change these signatures, everything else is yours): `compiler.compile_ruleset`
@@ -152,7 +159,7 @@ handover; after it, worker A stops editing these files.
 `keywords.GRADED_FACTS`. Details: `docs/TEAM.md`.
 
 **What to do, in this order:**
-1. **`app/fallback_parser.py`**: a deterministic, hand-written English → condition tree parser for the desk's fixed phrasing
+1. **`app/handparser.py`**: a deterministic, hand-written English → condition tree parser for the desk's fixed phrasing
    (RL §1.7: "X or more" = gte, "at least X" = gte, "more than X" = gt, "less than X" = lt, "is one of" / "is none of",
    "contains any of these, ignoring case", "it is not the case that …", "is missing or null", "both … and …", "either … or …",
    "all of these:", "any one of these:", outcome words, "and don't check any further rules" / "and keep checking the rest").
@@ -181,7 +188,7 @@ You are WORKER B (rules) in a live hackathon; it is closing at 22:00 BST. Read i
 (your files, the handover rule and the FROZEN interface used by app/engine.py), AGENTS.md (hooks, freeze 21:58, no secrets,
 log format), WATCHER.md, docs/SPEC_CHECKLIST.md, then problem/Night_Watch_Rule_Language.pdf in full and Problem Statement
 sections 7-10, then the existing code: app/compiler.py, app/prompt.py, app/evaluator.py, app/features.py, app/keywords.py.
-You own ONLY those files plus a new app/fallback_parser.py, tests/test_rules*.py and tests/rules_corpus*.json. Log every commit
+You own ONLY those files plus a new app/handparser.py, tests/test_rules*.py and tests/rules_corpus*.json. Log every commit
 in logs/worker-b-rules.md (AGENTS.md section 3 format, detailed); your first log commit is the handover from worker A.
 Priorities: (1) a deterministic hand-written fallback parser for the desk's fixed phrasing (Rule Language section 1.7), wired
 into compiler.py so rules still compile when Gemini fails, times out or returns invalid output; (2) a paraphrase corpus with

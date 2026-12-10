@@ -8,6 +8,11 @@ Runtime LLM for rule compiling: Gemini, key only in env var `GEMINI_API_KEY` (lo
 > and it passes Night 0 40/40 locally. Worker B therefore **takes over the existing rules files** (below) instead of writing a
 > new `app/rules/` package. The old `app/rules/` stub is deleted.
 
+> **19:02 status:** B had not started by 19:00, so **worker A keeps all rules files and writes `app/handparser.py`**.
+> If teammate 2 joins later, B works on **tests only** (no conflicts): `tests/rules_corpus*.json` (paraphrases + expected compiled JSON)
+> and `tests/test_rules*.py` (feature unit tests), and reports bugs to A via the team lead. Rule compile is now OpenAI `gpt-5.4-mini`
+> primary (env `OPENAI_API_KEY`), Gemini free tier as hedge, hand parser as the last fallback.
+
 ## Roles and file ownership
 
 Only the owner edits a file. Need a change in someone else's file? Ask its owner (via the team lead) or the watcher (`WATCHER.md`).
@@ -15,7 +20,7 @@ Only the owner edits a file. Need a change in someone else's file? Ask its owner
 | Role | Who | Owns | Log file |
 |---|---|---|---|
 | **Worker A: core** | Claude session on the team lead's machine | `app/main.py`, `app/validation.py`, `app/sequencer.py`, `app/engine.py`, `app/timeutil.py`, any new `app/core*`, `requirements.txt`, deploy files, `README.md`, `tests/test_core*.py` | `log.md` (also owns the overall STATUS block) |
-| **Worker B: rules** | Claude on teammate 2's machine | `app/compiler.py`, `app/prompt.py`, `app/evaluator.py`, `app/features.py`, `app/keywords.py`, new `app/fallback_parser.py`, `tests/test_rules*.py`, `tests/rules_corpus*.json` | `logs/worker-b-rules.md` |
+| **Worker B: rules** | Claude on teammate 2's machine | `app/compiler.py`, `app/prompt.py`, `app/evaluator.py`, `app/features.py`, `app/keywords.py`, new `app/handparser.py`, `tests/test_rules*.py`, `tests/rules_corpus*.json` | `logs/worker-b-rules.md` |
 | **QA / ops** | teammate 3 (human, any AI) | `tests/nights/*.json`, `docs/VIDEO_SCRIPT.md` | `logs/qa.md` |
 | **Watcher** | Claude session (team lead) | `WATCHER.md`, `GUIDE.md`, `docs/`, `tools/`, `.githooks/` | `WATCHER.md` |
 
@@ -61,7 +66,7 @@ Split of responsibility:
 
 ## Worker B priorities (highest value first)
 
-1. **`app/fallback_parser.py`**: deterministic English → condition tree for the desk's fixed phrasing (RL §1.7), wired into
+1. **`app/handparser.py`**: deterministic English → condition tree for the desk's fixed phrasing (RL §1.7), wired into
    `compiler.py` so a rule still compiles when Gemini is down, slow or returns invalid JSON. Today a Gemini failure means the
    rule never matches (live replay without the key: 33/40, the TRANSFER lost every rule check). This is the single biggest risk
    to the 32 rules/facts marks during the 48-hour grading window.
