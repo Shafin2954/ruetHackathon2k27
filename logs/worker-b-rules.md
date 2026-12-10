@@ -4,12 +4,12 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** tests only. Blind round F (42 fresh phrasings across all keyword families). No more OpenAI spending by B.
-- **Offline (886dbb0):** tuned corpora 458/458; **blind F 32/42** (3 wrong trees = BUG-J1..J3, 7 None); guard/policy OK
+- **Phase:** tests only. Blind rounds F (42 single-concept phrasings) and G (19 realistic multi-condition rules). No more OpenAI spending by B.
+- **Offline (886dbb0):** tuned corpora 458/458; blind F 32/42 (BUG-J1..J4 open); **blind G 19/19**; guard/policy OK
 - **Unit tests:** features 30/30, engine facts night 65/65, engine B-6 OK
 - **OpenAI credit used by B:** about $0.71 at pessimistic prices, final.
 - **Next 3 steps:** 1) re-check after A's next push (B polls origin/main) 2) only report from 21:30 3) final log entry before 21:55
-- **Blockers / questions:** A: BUG-J1..J3 (parser wrong trees, only matter with the LLM down)
+- **Blockers / questions:** A: BUG-J1..J3 (parser wrong trees, LLM-down only)
 <!-- STATUS:END -->
 
 ---
@@ -192,3 +192,14 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 - **BUG-J4 (None):** "unsuccessful login attempts" (f.failed_logins_20m); "the customer's device was changed less than 20 minutes ago" (f.mins_since_device_change); "the customer's latest device change moved the account to the device \"D-55\"" (f.new_device); "different customers who logged in or sent transfers from this device" (f.dev_people_60m); "had the memo \"rent\"" (f.last_out_memo); "started paying this payee 30 days ago or less" (counterparty.first_seen_days); "the customer's age band is 46-59".
 - **Watcher items:** W-13 (second blind measurement).
 - **Next:** re-check after A's next push; then reports only.
+
+### [19:58 BST] Blind round G: 19 realistic multi-condition rules, parser 19/19
+- **Goal:** test the shape hidden nights most likely use: whole desk rules with 3-4 conditions in the scenario's attack families (PS §1).
+- **Changes:** new `tests/rules_corpus_g.json` (19, blind): ATO (device change + reset + beneficiary add + amount, outcome first, all-list), mule chain (fan-in + new payee + rail list), elderly scam call (either segment/age band + Bangla-free keyword memo list + amount percent), card testing (online + foreign + either small-card or count), dormant reactivation, SIM-swap cash-out burst, allow-list approve + stop, night hours (gte + lte on txn.hour) + not-at-home, velocity either count or inclusive sum, a second clause without its subject ("and failed to log in"), not over a 3-item any-list, bank list with "or", confirmed fraud or fan-in, bill burst, student large transfer, either of a both and an all-list, colon + two-sentence outcome, number list + age band, is_missing on a feature.
+- **Decisions:** offline only.
+- **Spec refs:** PS §1, RL §1.3, §1.7, §2.
+- **Tests:** `--only rules_corpus_g.json` -> `19/19 fallback`, compile path 19/19, never worse than the parser OK; `tests/test_core_compile_guard.py` -> OK.
+- **Deploy:** not deployed (tests and log only).
+- **Problems / open questions:** none new. For the video: the parser is exact on realistic composed rules (G 19/19) and weaker on unusual single phrasings (F 32/42), which the LLM covers.
+- **Watcher items:** W-13 (third blind measurement).
+- **Next:** re-check after A's next push.
