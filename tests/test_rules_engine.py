@@ -292,7 +292,16 @@ NIGHT_H = [
     (tr(13, "01:50", "A-1", cust("C-1"), 5, "X-1", "2026-01-01", "Dhaka", None), {
         "decision": "DECLINE", "reason_codes": ["ACCOUNT_FROZEN"], "matched_rules": [], "actions": [], "balance_after": 210000,
         "facts": {}}),
-    (ev(14, "02:00", "SESSION_END"), "ack"),
+    # W-25 (organizer, 20:31): reason_codes only from matched rules whose decision equals the winning one.
+    (ev(14, "01:52", "REMITTANCE_IN", customer=OLD, account_id="A-2", amount=50000, source_country="AE"), {
+        "decision": "APPROVE", "reason_codes": ["NONE"], "matched_rules": [], "actions": [], "balance_after": 51000,
+        "facts": {}}),
+    # hour 1, Chattogram (not home) -> G-NIGHT DECLINE ATO; elderly + "police" + 30000*100/10000 = 300 -> G-SCAM HOLD SES.
+    # strictest wins -> DECLINE; reasons only from DECLINE rules -> ["ACCOUNT_TAKEOVER"]; matched_rules = both, in order
+    (tr(15, "01:55", "A-2", OLD, 30000, "X-8", "2026-01-01", "Chattogram", "police fine"), {
+        "decision": "DECLINE", "reason_codes": ["ACCOUNT_TAKEOVER"], "matched_rules": ["G-NIGHT", "G-SCAM"], "actions": [],
+        "balance_after": 51000, "facts": {"txn.hour": 1, "txn.geo_is_home": False, "txn.amount_pct_of_monthly_avg": 300}}),
+    (ev(16, "02:00", "SESSION_END"), "ack"),
 ]
 
 
@@ -328,6 +337,10 @@ R_DECL_ATO = "If the amount is 1000 Taka or more, decline it as an account takeo
 R_DECL_ATO_FRZ = ("If the amount is 1000 Taka or more, decline it as an account takeover, freeze the account, and keep "
                   "checking the rest.")
 R_APPR_STOP = "If the amount is 1000 Taka or more, approve it with no fraud reason and don't check any further rules."
+R_HOLD_ATO = "If the amount is 1000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest."
+R_DECL_CT = "If the amount is 1000 Taka or more, decline it as card testing and keep checking the rest."
+R_DECL_MULE = "If the amount is 1000 Taka or more, decline it as mule activity and keep checking the rest."
+R_DECL_NONE = "If the amount is 1000 Taka or more, decline it with no fraud reason and keep checking the rest."
 R_UNREADABLE = "If the customer's risk score is more than 80, decline it as an account takeover and keep checking the rest."
 
 
@@ -356,7 +369,7 @@ async def combo_checks():
 
     # RL §1.2: equal priority -> id in ascending code-point order: "R-10" < "R-9" ('1' < '9')
     b = await one_payment([rule("R-9", 10, R_HOLD_MULE), rule("R-10", 10, R_DECL_ATO)])
-    want("priority tie by code point", b, "DECLINE", ["ACCOUNT_TAKEOVER", "MULE_ACTIVITY"], ["R-10", "R-9"])
+    want("priority tie by code point", b, "DECLINE", ["ACCOUNT_TAKEOVER"], ["R-10", "R-9"])      # W-25: HOLD's reason dropped
     # PS §10.2 step 5 applies to a HOLD from the DEFAULT too; matched_rules stays []
     b = await one_payment([], default={"decision": "HOLD", "reason": "MULE_ACTIVITY"}, cap=1, pre=(1000,))
     want("default HOLD over capacity", b, "APPROVE", ["HOLD_CAPACITY_EXCEEDED"], [])
@@ -371,8 +384,18 @@ async def combo_checks():
          [{"type": "FREEZE", "account_id": "A-1"}])
     # HOLD first, DECLINE+freeze later (both continue): strictest wins (W-02) -> DECLINE + FREEZE
     b = await one_payment([rule("H", 10, R_HOLD_MULE), rule("D", 20, R_DECL_ATO_FRZ)])
-    want("hold then decline+freeze", b, "DECLINE", ["MULE_ACTIVITY", "ACCOUNT_TAKEOVER"], ["H", "D"],
+    want("hold then decline+freeze", b, "DECLINE", ["ACCOUNT_TAKEOVER"], ["H", "D"],               # W-25
          [{"type": "FREEZE", "account_id": "A-1"}])
+    # W-25, the organizer's own example: HOLD ATO + DECLINE CARD_TESTING -> ["CARD_TESTING"] only
+    b = await one_payment([rule("H", 10, R_HOLD_ATO), rule("D", 20, R_DECL_CT)])
+    want("W-25 organizer example", b, "DECLINE", ["CARD_TESTING"], ["H", "D"])
+    # same winning decision: every such reason kept, in evaluation order, duplicates removed
+    b = await one_payment([rule("D1", 10, R_DECL_MULE), rule("D2", 20, R_DECL_ATO), rule("D3", 30, R_DECL_ATO_FRZ)])
+    want("two DECLINE reasons kept in order", b, "DECLINE", ["MULE_ACTIVITY", "ACCOUNT_TAKEOVER"], ["D1", "D2", "D3"],
+         [{"type": "FREEZE", "account_id": "A-1"}])
+    # winning DECLINE rule says "no fraud reason", a losing HOLD rule says mule: nothing to report -> ["NONE"]
+    b = await one_payment([rule("H", 10, R_HOLD_MULE), rule("D", 20, R_DECL_NONE)])
+    want("winning reason NONE, losing reason dropped", b, "DECLINE", ["NONE"], ["H", "D"])
     # an approve rule that stops: later rules are not evaluated (RL §1.2 stop)
     b = await one_payment([rule("A", 10, R_APPR_STOP), rule("D", 20, R_DECL_ATO_FRZ)])
     want("approve + stop first", b, "APPROVE", ["NONE"], ["A"])

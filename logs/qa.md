@@ -42,3 +42,13 @@ Owner: teammate 3 (see `docs/TEAM.md`). **20:28 BST: teammate 3 had made no comm
 - **Deploy:** not deployed (docs only).
 - **Problems / open questions:** the *Participant Guidelines* (not in the problem pack) may set a length / format / upload rule for the video: team lead please check before recording. README "AI assistants used" still has the B and QA placeholders (reported to A as R-6 in `logs/worker-b-rules.md`).
 - **Next:** live replay at 21:00; refresh ⟳ numbers at 21:45.
+
+### [20:48 BST] QA night updated for W-25 (multi-match reason_codes)
+- **Goal:** W-25 asks to update night expectations that relied on the old reason_codes behaviour.
+- **Changes:** checked every night file: Night 0, the four core nights and the QA night have no delivery with two matched rules, so no expected answer changes. Because then no replay night tests W-25 at all, `tests/nights/realistic_rules.json` gets seq 14 (REMITTANCE_IN, A-2 +50000) and seq 15 (night-hour DECLINE rule + elderly-scam HOLD rule both match -> DECLINE `["ACCOUNT_TAKEOVER"]`, matched `["G-NIGHT", "G-SCAM"]`); SESSION_END is now seq 16.
+- **Decisions:** same expected answers as `tests/test_rules_engine.py` night H (worker B).
+- **Spec refs:** PS §8.2, §10.2; organizer clarification 20:31 (W-25).
+- **Tests:** offline engine run: seq 15 fails on the current code (reason_codes has the HOLD rule's reason too) and passes with the W-25 fix simulated. Live replay of this night will show the same 1 failing check until A deploys W-25.
+- **Deploy:** not deployed.
+- **Problems / open questions:** none.
+- **Next:** live replay 21:00 (expect QA night 1 check red if W-25 is not deployed yet).

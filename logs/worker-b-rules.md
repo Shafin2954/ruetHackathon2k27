@@ -4,12 +4,12 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** tests only + acting as QA (see `logs/qa.md`). Verified 7878fe2 (W-23 = BUG-K1, W-24 = R-6). No open B reports.
-- **Offline (7878fe2):** all 11 corpora 540/545 = compile path (5 safe None, no wrong trees); guard/policy OK
-- **Unit tests:** features 30/30, engine facts night 65/65, B-6 OK, realistic night H 84/84, combination edges OK
+- **Phase:** tests only + acting as QA. W-25 acceptance tests pushed; **they FAIL until A's W-25 fix lands** (expected).
+- **Offline (78dd46c):** corpus 540/545 (W-25 does not touch compiling); guard/policy OK; features 30/30
+- **Engine:** facts night 65/65, B-6 OK; night H 97/98 and combination edges FAIL (4) = exactly the W-25 cases; with the watcher's fix simulated in memory: night H 98/98, edges OK
 - **OpenAI credit used by B:** about $0.72 at pessimistic prices, final.
-- **Next 3 steps:** 1) QA live replay 21:00 and 21:45 2) refresh video numbers 3) FINAL entries before 21:55
-- **Blockers / questions:** none
+- **Next 3 steps:** 1) re-run as soon as A pushes W-25 2) QA live replay 21:00 / 21:45 3) FINAL entries before 21:55
+- **Blockers / questions:** A: W-25 (BLOCKER) in `evaluator.combine()`
 <!-- STATUS:END -->
 
 ---
@@ -279,3 +279,14 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 - **Problems / open questions:** none.
 - **Watcher items:** W-23, W-24 verified by B.
 - **Next:** QA live replays; FINAL entries before 21:55.
+
+### [20:48 BST] W-25 acceptance tests (organizer: reason_codes only from rules with the winning decision)
+- **Goal:** W-25 (BLOCKER, organizer clarification relayed 20:31): make B's tests check the clarified rule before A's fix lands, so the fix can be verified at once.
+- **Changes:** `tests/test_rules_engine.py`: combination edges updated (priority tie R-10 DECLINE ATO + R-9 HOLD MULE -> `["ACCOUNT_TAKEOVER"]`; HOLD MULE + DECLINE ATO freeze -> `["ACCOUNT_TAKEOVER"]` + FREEZE) and new cases: the organizer's example HOLD ATO + DECLINE CARD_TESTING -> `["CARD_TESTING"]`; three DECLINE rules -> `["MULE_ACTIVITY", "ACCOUNT_TAKEOVER"]` (same decision: all kept, order, dedup); losing HOLD MULE + winning DECLINE "no fraud reason" -> `["NONE"]`. Night H gets a remittance (seq 14) and a transfer where G-NIGHT (DECLINE) and G-SCAM (HOLD) both match (seq 15) -> DECLINE `["ACCOUNT_TAKEOVER"]`, matched_rules both. QA night `tests/nights/realistic_rules.json` regenerated from the same data (16 deliveries).
+- **Decisions:** matched_rules keeps every matched rule (W-25 text); freeze still comes from any matched DECLINE rule with freeze (PS §10.2 step 6); NONE dropped, `["NONE"]` if nothing is left.
+- **Spec refs:** PS §8.2 (reason_codes), §10.2 steps 4 and 6; organizer clarification 20:31 (WATCHER.md W-25).
+- **Tests:** now (78dd46c, old combine): night H 97/98 (seq 15 reason_codes), combination edges FAIL (4: tie, hold+decline, organizer example, NONE case). With the watcher's one-line fix simulated in memory (not committed): night H 98/98, combination edges OK, facts night 65/65, B-6 OK. No core night or Night 0 delivery has two matched rules, so none of their expected answers change (checked every file).
+- **Deploy:** not deployed (tests and log only).
+- **Problems / open questions:** these tests are red until W-25 lands; A, run `.venv/bin/python -X utf8 tests/test_rules_engine.py` after the fix.
+- **Watcher items:** W-25.
+- **Next:** re-run after A's W-25 push.

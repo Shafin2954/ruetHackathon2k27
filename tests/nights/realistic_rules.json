@@ -1,7 +1,7 @@
 {
  "night": "QA-REALISTIC-RULES",
  "path": "main",
- "note": "QA (worker B as teammate 3): round-G desk rules end to end over HTTP; expected answers worked out by hand, same as tests/test_rules_engine.py night H (every field commented there with its spec section). Covers hold capacity on a matched rule, ATO freeze from device-change/reset/beneficiary features, money-in to a frozen account, RULES_UPDATE disabling a rule, not(geo_is_home), FRAUD verdict release, an out-of-order wave (seq 5 before seq 4).",
+ "note": "QA (worker B as teammate 3): round-G desk rules end to end over HTTP; expected answers worked out by hand, same as tests/test_rules_engine.py night H (every field commented there with its spec section). Covers hold capacity on a matched rule, ATO freeze from device-change/reset/beneficiary features, money-in to a frozen account, RULES_UPDATE disabling a rule, not(geo_is_home), FRAUD verdict release, an out-of-order wave (seq 5 before seq 4). W-25 (organizer clarification 20:31): seq 15 has a DECLINE rule and a HOLD rule matching; reason_codes only from the DECLINE rule.",
  "waves": [
   {
    "kind": "ooo",
@@ -572,6 +572,88 @@
    "event": {
     "session_id": "S-QA-H",
     "seq": 14,
+    "type": "REMITTANCE_IN",
+    "ts": "2026-12-11T01:52:00+06:00",
+    "received_at": "2026-12-11T01:52:00+06:00",
+    "customer": {
+     "id": "C-2",
+     "segment": "ELDERLY",
+     "age_band": "60+",
+     "avg_monthly_out": 10000,
+     "home_geo": "Dhaka",
+     "account_age_days": 9000,
+     "last_active_days": 2
+    },
+    "account_id": "A-2",
+    "amount": 50000,
+    "source_country": "AE"
+   },
+   "status": 200,
+   "body": {
+    "decision": "APPROVE",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": [],
+    "balance_after": 51000,
+    "facts": {}
+   }
+  },
+  {
+   "wave": "seq",
+   "event": {
+    "session_id": "S-QA-H",
+    "seq": 15,
+    "type": "TRANSFER",
+    "ts": "2026-12-11T01:55:00+06:00",
+    "received_at": "2026-12-11T01:55:00+06:00",
+    "customer": {
+     "id": "C-2",
+     "segment": "ELDERLY",
+     "age_band": "60+",
+     "avg_monthly_out": 10000,
+     "home_geo": "Dhaka",
+     "account_age_days": 9000,
+     "last_active_days": 2
+    },
+    "account_id": "A-2",
+    "amount": 30000,
+    "rail": "NPSB",
+    "device_id": "D-9",
+    "geo": "Chattogram",
+    "counterparty": {
+     "account_id": "X-8",
+     "bank": "B",
+     "name": "N",
+     "first_seen": "2026-01-01"
+    },
+    "memo": "police fine"
+   },
+   "status": 200,
+   "body": {
+    "decision": "DECLINE",
+    "reason_codes": [
+     "ACCOUNT_TAKEOVER"
+    ],
+    "matched_rules": [
+     "G-NIGHT",
+     "G-SCAM"
+    ],
+    "actions": [],
+    "balance_after": 51000,
+    "facts": {
+     "txn.hour": 1,
+     "txn.geo_is_home": false,
+     "txn.amount_pct_of_monthly_avg": 300
+    }
+   }
+  },
+  {
+   "wave": "seq",
+   "event": {
+    "session_id": "S-QA-H",
+    "seq": 16,
     "type": "SESSION_END",
     "ts": "2026-12-11T02:00:00+06:00",
     "received_at": "2026-12-11T02:00:00+06:00"
