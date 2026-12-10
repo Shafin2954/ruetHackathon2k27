@@ -45,15 +45,15 @@ Digest of every trap: `docs/SPEC_CHECKLIST.md`. Practice night with exact expect
 
 | Who | Role | Owns (only the owner edits) | Writes their log in |
 |---|---|---|---|
-| Team lead + Claude session | **Worker A: core server** | `app/main.py`, top-level `app/*.py`, `app/core/**`, `requirements.txt`, deploy files, `README.md` | `log.md` (also the overall STATUS block) |
-| Teammate 2 + Claude Pro | **Worker B: rules module** | `app/rules/**`, `tests/test_rules*.py` | `logs/worker-b-rules.md` |
+| Team lead + Claude session | **Worker A: core server** | `app/main.py`, `app/validation.py`, `app/sequencer.py`, `app/engine.py`, `app/timeutil.py`, `requirements.txt`, deploy files, `README.md` | `log.md` (also the overall STATUS block) |
+| Teammate 2 + Claude Pro | **Worker B: rules module** | `app/compiler.py`, `app/prompt.py`, `app/evaluator.py`, `app/features.py`, `app/keywords.py`, `app/fallback_parser.py`, `tests/test_rules*.py` (after handover, see `docs/TEAM.md`) | `logs/worker-b-rules.md` |
 | Teammate 3 | **QA / ops** | `tests/nights/*.json`, `docs/VIDEO_SCRIPT.md` | `logs/qa.md` |
 | Team lead + Claude session | **Watcher** (reviews every push) | `WATCHER.md`, `GUIDE.md`, `docs/`, `tools/`, `.githooks/` | `WATCHER.md` |
 
 Need a change in a file you don't own? Ask its owner (or the team lead). Never edit it yourself; that's how merge conflicts happen.
 
 **Stack (fixed):** Python 3.12 + Starlette + uvicorn, **one process**, all state in memory.
-**Host:** Render (Free, Singapore), kept awake by an external pinger on `/health`.
+**Host:** Render (Free, Singapore) at `https://night-watch-sh54.onrender.com`, auto-deploys every push to `main`, kept awake by an external pinger on `/health`.
 **Rule translation:** Gemini API (key only in env var `GEMINI_API_KEY`) + hand-written fallback parser.
 
 ---
@@ -95,7 +95,7 @@ python tools/replay_night.py --base http://localhost:8000 tests/nights/*.json
 ## 4. Git rules (these are what keep us from losing time)
 
 1. Everyone commits straight to `main`. **Before every commit:** `git pull --rebase --autostash origin main`. **Push right after.**
-2. **Add only your own files** (`git add app/rules/` not `git add -A`).
+2. **Add only your own files** (`git add app/fallback_parser.py logs/worker-b-rules.md`, not `git add -A`).
 3. **Every commit must update your log file** (`log.md`, `logs/worker-b-rules.md` or `logs/qa.md`). The hook rejects it otherwise.
 4. Commit message: `<area>: <what>`, e.g. `rules: f.out_count_{N}m windows`, `qa: duplicates night`.
 5. **Never** `--no-verify`, never `push --force`, never delete remote branches.
@@ -140,56 +140,56 @@ Answer by id in your log ("Addressed W-07: …" or "Disagree with W-07 because �
 
 ### 6a. Worker B: rules module (teammate 2, Claude Pro)
 
-Your module is worth **~32 marks** (facts/features 18 + rule engine 14) and is the hardest part. You work behind a frozen interface,
-so you never touch the server code and the server never touches yours.
+Your area is worth **~32 marks** (facts/features 18 + rule engine 14). Worker A already shipped engine v1 with a Gemini compiler,
+evaluator and features that pass Night 0 locally. **You take over those files and make them robust**; you never touch the server code.
 
-**The interface** (`app/rules/__init__.py`, already in the repo as a working stub that always returns the default):
+**You own:** `app/compiler.py`, `app/prompt.py`, `app/evaluator.py`, `app/features.py`, `app/keywords.py`, a new
+`app/fallback_parser.py`, `tests/test_rules*.py`, `tests/rules_corpus*.json`. Your first commit to `logs/worker-b-rules.md` is the
+handover; after it, worker A stops editing these files.
 
-```python
-compile_ruleset(ruleset: dict) -> CompiledRuleset     # raise CompileError -> server answers 422
-empty_ruleset(default: dict) -> CompiledRuleset
-CompiledRuleset.fact_names() -> list[str]              # built-ins + f.* features read by ENABLED rules; never event.*
-evaluate(rs, event: dict, ctx: FactContext) -> RuleResult
-FactContext(history, available_balance, confirmed_fraud_payees)   # built by the server
-RuleResult(decision, reason_codes, matched_rules, freeze, facts)
-```
+**Frozen interface** (used by `app/engine.py`; don't change these signatures, everything else is yours): `compiler.compile_ruleset`
+(async, never raises), `evaluator.run_rules`, `evaluator.facts_read`, `features.HistItem`, `features.FactContext(...).get(name)`,
+`keywords.GRADED_FACTS`. Details: `docs/TEAM.md`.
 
-Full contract and the split of responsibility: `docs/TEAM.md`. Don't change these names or signatures; add anything else you like
-inside `app/rules/`.
+**What to do, in this order:**
+1. **`app/fallback_parser.py`**: a deterministic, hand-written English → condition tree parser for the desk's fixed phrasing
+   (RL §1.7: "X or more" = gte, "at least X" = gte, "more than X" = gt, "less than X" = lt, "is one of" / "is none of",
+   "contains any of these, ignoring case", "it is not the case that …", "is missing or null", "both … and …", "either … or …",
+   "all of these:", "any one of these:", outcome words, "and don't check any further rules" / "and keep checking the rest").
+   Wire it into `compiler.py` so a rule still compiles when Gemini is down, slow or returns invalid output.
+   **Why first:** without Gemini every rule silently never matches. The live server without the key scored 33/40 on Night 0, and the
+   TRANSFER lost every rule check. During the 48-hour grading window Gemini outages or quota limits would cost us all the rules marks.
+2. **Rule corpus** `tests/rules_corpus.json`: many paraphrased rules with the expected compiled JSON, covering every keyword and
+   operator, outcome first/last, nesting, lists (incl. empty), typed values ("the number 1", "the string \"7000\""), unknown concepts.
+   Run both Gemini and the fallback against it; fix `prompt.py` where Gemini is wrong.
+3. **Feature unit tests** `tests/test_rules_features.py`: one per keyword-table row (window edges `[t−W, t]`, include-current flags,
+   missing vs 0, distinct-by-type, Dhaka calendar days, `counterparty.*` built-ins).
 
-**What to build, in this order:**
-1. Keyword table as data + every built-in fact and `f.*` feature computed from `event` + `ctx.history`
-   (windows `[t−W, t]` inclusive; "current event counts" differs per feature; missing vs 0 differs per feature; Dhaka clock).
-2. `evaluate`: rules sorted by (priority, id); disabled rules skipped; `stop`; type-strict operators (booleans are not numbers);
-   missing/null/wrong type → leaf false (even for `neq`/`not_in`), `not` flips it; `contains_any` = NFC + lowercase substring;
-   multi-rule combination (the spec doesn't say it outright: decide, justify in your log); `facts` for every fact any enabled rule reads.
-3. `compile_ruleset`: English → condition tree. Gemini at temperature 0 with the keyword table in the prompt, strict validation of the
-   output (unknown names become an always-missing fact, never invented), cache by text, < 5 s or raise `CompileError`.
-   Plus a hand-written fallback for the desk's fixed phrasing (RL §1.7: "X or more" = gte, "more than X" = gt, "is one of",
-   "it is not the case that", "is missing or null", "and don't check any further rules"…).
-
-**How to test without a server:** the Night 0 rulesets must compile to exactly the JSON shown in Rule Language §1.7, and evaluating
-Night 0 seq 6 (TRANSFER) with seqs 1–5 as history must give `HOLD`, `["ACCOUNT_TAKEOVER"]`, `["R-ATO-03"]` and facts
+**Quick check without a server:** the Night 0 rulesets must compile to exactly the JSON in Rule Language §1.7, and Night 0 seq 6
+(TRANSFER) must give `HOLD`, `["ACCOUNT_TAKEOVER"]`, `["R-ATO-03"]` and facts
 `{"f.mins_since_sim_swap": 15, "counterparty.is_new": true, "f.out_count_10m": 0, "f.failed_logins_45m": 2}`.
+With the server: `uvicorn app.main:app --port 8000 --workers 1`, then `python tools/replay_night.py --base http://127.0.0.1:8000 problem/Night_Watch_Night_0.json`
+(use `127.0.0.1`, not `localhost`, on Windows).
 
-**Need a pip package** (e.g. a Gemini SDK)? Tell the team lead, who has worker A add it to `requirements.txt`; `httpx` is already there.
+**Need a pip package?** Tell the team lead; worker A adds it to `requirements.txt` (`httpx` is already there).
 
-**Kickoff prompt to paste into Claude Code** (run it inside the cloned repo; on Pro, prefer Sonnet for most of the work to
-stay inside usage limits):
+**Kickoff prompt to paste into Claude Code** (inside the cloned repo; on Pro, prefer Sonnet for most of the work to stay inside
+usage limits):
 
 ```
-You are WORKER B (rules module) in a live hackathon; it is closing at 22:00 BST. Read in order: GUIDE.md, docs/TEAM.md (your scope, file
-ownership and the FROZEN Python interface in app/rules/__init__.py), AGENTS.md (rules: hooks, freeze 21:58, no secrets, log
-format), WATCHER.md, docs/SPEC_CHECKLIST.md, then problem/Night_Watch_Rule_Language.pdf in full and Problem Statement sections
-7-10. You own ONLY app/rules/** and tests/test_rules*.py, and log every commit in logs/worker-b-rules.md (AGENTS.md section 3
-format, detailed). Build: (1) the keyword table + every built-in fact and f.* feature computed from (event, FactContext.history,
-available_balance, confirmed_fraud_payees) with exact window/inclusion/missing semantics; (2) evaluate: priority/id order, stop,
-type-strict operators, missing -> false, multi-rule combination (justify your choice in the log), facts for all enabled rules;
-(3) compile_ruleset: English rule text -> condition tree using Gemini (env GEMINI_API_KEY, temperature 0, strict validation
-against the keyword table, cache by text, < 5 s or raise CompileError) with a hand-written parser fallback for the desk's fixed
-phrasing. Test without a server: Night 0 rulesets must compile to the JSON in Rule Language section 1.7, and Night 0 seq 6 must
-give HOLD, [R-ATO-03] and the exact expected facts. Before every commit: git pull --rebase --autostash origin main; add only
-your files; push right after. Ask the team lead if you need a dependency added to requirements.txt.
+You are WORKER B (rules) in a live hackathon; it is closing at 22:00 BST. Read in order: GUIDE.md (section 6a is your job), docs/TEAM.md
+(your files, the handover rule and the FROZEN interface used by app/engine.py), AGENTS.md (hooks, freeze 21:58, no secrets,
+log format), WATCHER.md, docs/SPEC_CHECKLIST.md, then problem/Night_Watch_Rule_Language.pdf in full and Problem Statement
+sections 7-10, then the existing code: app/compiler.py, app/prompt.py, app/evaluator.py, app/features.py, app/keywords.py.
+You own ONLY those files plus a new app/fallback_parser.py, tests/test_rules*.py and tests/rules_corpus*.json. Log every commit
+in logs/worker-b-rules.md (AGENTS.md section 3 format, detailed); your first log commit is the handover from worker A.
+Priorities: (1) a deterministic hand-written fallback parser for the desk's fixed phrasing (Rule Language section 1.7), wired
+into compiler.py so rules still compile when Gemini fails, times out or returns invalid output; (2) a paraphrase corpus with
+expected compiled JSON covering every keyword and operator, run against Gemini and the fallback, fix prompt.py where wrong;
+(3) unit tests for every feature in the keyword table (window edges, include-current, missing vs 0, distinct-by-type).
+Never change the signatures of compile_ruleset, run_rules, facts_read, HistItem, FactContext.get, GRADED_FACTS. Before every
+commit: git pull --rebase --autostash origin main; add only your files; run the Night 0 replay; push right after (every push
+redeploys the live server, so push only green code).
 ```
 
 ### 6b. QA / ops (teammate 3)
@@ -256,5 +256,5 @@ If you use any AI tool (ChatGPT, Gemini…), tell the team lead so it is listed 
 | `log.md`, `logs/*.md` | engineering logs (video source) |
 | `problem/` | problem pack (PDFs authoritative, `.txt` for grep, Night 0 JSON) |
 | `tools/replay_night.py` | replay a night against any URL and diff every graded field |
-| `app/` | the service (`app/rules/` = worker B, the rest = worker A) |
+| `app/` | the service (rules files = worker B, the rest = worker A; see `docs/TEAM.md`) |
 | `tests/nights/` | QA's scenario nights |
