@@ -1,0 +1,293 @@
+[
+ {
+  "text": "If the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one, as well as this one, is 70000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_30m_inc",
+   "op": "gte",
+   "value": 70000
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "'as well as this one'"
+ },
+ {
+  "text": "If the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one is 70000 Taka or more, this one counting too, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_30m_inc",
+   "op": "gte",
+   "value": 70000
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "'this one counting too' after threshold"
+ },
+ {
+  "text": "If 4 or more different accounts sent transfers to this payee in the 60 minutes before this one, together with this transfer, decline it as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "f.senders_to_cp_60m",
+   "op": "gte",
+   "value": 4
+  },
+  "decision": "DECLINE",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "'together with this transfer'"
+ },
+ {
+  "text": "If 4 or more different accounts sent transfers to this payee in the 60 minutes before this one, and this transfer also counts, decline it as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "f.senders_to_cp_60m",
+   "op": "gte",
+   "value": 4
+  },
+  "decision": "DECLINE",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "'and this transfer also counts'"
+ },
+ {
+  "text": "If the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one, except this one, is 70000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_30m",
+   "op": "gte",
+   "value": 70000
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "'except this one'"
+ },
+ {
+  "text": "If the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one, other than this one, is 70000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_30m",
+   "op": "gte",
+   "value": 70000
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "'other than this one'"
+ },
+ {
+  "text": "If 4 or more different accounts sent transfers to this payee in the 60 minutes before this one, not including this transfer, decline it as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "f.payers_60m",
+   "op": "gte",
+   "value": 4
+  },
+  "decision": "DECLINE",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "'not including this transfer'"
+ },
+ {
+  "text": "If 4 or more different accounts sent transfers to this payee in the 60 minutes before this one, but not this transfer, decline it as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "f.payers_60m",
+   "op": "gte",
+   "value": 4
+  },
+  "decision": "DECLINE",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "'but not this transfer'"
+ },
+ {
+  "text": "If either the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one, counting this payment, is 90000 Taka or more, or the amount is 50000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "any": [
+    {
+     "fact": "f.out_sum_30m_inc",
+     "op": "gte",
+     "value": 90000
+    },
+    {
+     "fact": "event.amount",
+     "op": "gte",
+     "value": 50000
+    }
+   ]
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "inclusion inside first either branch"
+ },
+ {
+  "text": "If either the amount is 50000 Taka or more, or, counting this payment, the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one is 90000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "any": [
+    {
+     "fact": "event.amount",
+     "op": "gte",
+     "value": 50000
+    },
+    {
+     "fact": "f.out_sum_30m_inc",
+     "op": "gte",
+     "value": 90000
+    }
+   ]
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "inclusion opening the second either branch"
+ },
+ {
+  "text": "If it is not the case that the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one, counting this payment, is 5000 Taka or more, approve it with no fraud reason and keep checking the rest.",
+  "when": {
+   "not": {
+    "fact": "f.out_sum_30m_inc",
+    "op": "gte",
+    "value": 5000
+   }
+  },
+  "decision": "APPROVE",
+  "reason": "NONE",
+  "freeze": false,
+  "stop": false,
+  "note": "inclusion under not"
+ },
+ {
+  "text": "If it is not the case that, not counting this transfer, 2 or more different accounts sent transfers to this payee in the 60 minutes before this one, approve it with no fraud reason and keep checking the rest.",
+  "when": {
+   "not": {
+    "fact": "f.payers_60m",
+    "op": "gte",
+    "value": 2
+   }
+  },
+  "decision": "APPROVE",
+  "reason": "NONE",
+  "freeze": false,
+  "stop": false,
+  "note": "exclusion right after 'it is not the case that,'"
+ },
+ {
+  "text": "If the largest card payment on this card in the 120 minutes before this event is 40000 Taka or more, counting this card payment, hold it for the analysts as card testing and keep checking the rest.",
+  "when": {
+   "fact": "f.card_max_120m",
+   "op": "gte",
+   "value": 40000
+  },
+  "decision": "HOLD",
+  "reason": "CARD_TESTING",
+  "freeze": false,
+  "stop": false,
+  "note": "card max 120, inclusion after threshold"
+ },
+ {
+  "text": "If the largest card payment on this card in the 120 minutes before this event (this card payment included) is 40000 Taka or more, hold it for the analysts as card testing and keep checking the rest.",
+  "when": {
+   "fact": "f.card_max_120m",
+   "op": "gte",
+   "value": 40000
+  },
+  "decision": "HOLD",
+  "reason": "CARD_TESTING",
+  "freeze": false,
+  "stop": false,
+  "note": "card max 120, inclusion in parentheses"
+ },
+ {
+  "text": "Counting this transfer, if 3 or more different accounts sent transfers to this payee in the 30 minutes before this one, decline it as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "f.cp_senders_30m",
+   "op": "gte",
+   "value": 3
+  },
+  "decision": "DECLINE",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "cp_senders_30m, inclusion first"
+ },
+ {
+  "text": "If, including this transfer, 2 or more different accounts sent transfers to this payee in the 15 minutes before this one, decline it as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "f.senders_15m",
+   "op": "gte",
+   "value": 2
+  },
+  "decision": "DECLINE",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "senders_15m, 'If, including this transfer,'"
+ },
+ {
+  "text": "If MFS cash-outs from this account, this cash-out as well, used 3 or more different agents in the 90 minutes before this event, decline it as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "f.agents_90m",
+   "op": "gte",
+   "value": 3
+  },
+  "decision": "DECLINE",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "agents, 'this cash-out as well' inside subject"
+ },
+ {
+  "text": "If the largest card payment on this card in the 120 minutes before this event, other than this one, is 40000 Taka or more, hold it for the analysts as card testing and keep checking the rest.",
+  "when": {
+   "fact": "unknown.card_max_120m_excl",
+   "op": "gte",
+   "value": 40000
+  },
+  "decision": "HOLD",
+  "reason": "CARD_TESTING",
+  "freeze": false,
+  "stop": false,
+  "note": "card max 120 'other than this one' -> unknown"
+ },
+ {
+  "text": "If, except this transfer, 2 or more different accounts sent transfers to this payee in the 15 minutes before this one, decline it as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "unknown.senders_15m_excl",
+   "op": "gte",
+   "value": 2
+  },
+  "decision": "DECLINE",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "senders_15m 'except this transfer' -> unknown"
+ },
+ {
+  "text": "Decline it as an account takeover and keep checking the rest when both the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one, counting this payment, is 80000 Taka or more and the customer's SIM was swapped 60 minutes ago or less.",
+  "when": {
+   "all": [
+    {
+     "fact": "f.out_sum_30m_inc",
+     "op": "gte",
+     "value": 80000
+    },
+    {
+     "fact": "f.mins_since_sim_swap",
+     "op": "lte",
+     "value": 60
+    }
+   ]
+  },
+  "decision": "DECLINE",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "outcome first, 'both … counting … and … 60 minutes'"
+ }
+]

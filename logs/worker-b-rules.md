@@ -4,12 +4,12 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** tests only. B-1..B-7 done; corpus D (inclusion wording at every position, team lead's request) added. No more OpenAI spending by B.
+- **Phase:** tests only. B-1..B-7 done; corpus D (33) and E (20) of include/exclude wordings (team lead's request). No more OpenAI spending by B.
 - **Unit tests:** features 30/30, engine facts night 65/65, engine B-6 OK
-- **Offline:** corpus D 29/33 (parser = compile path); **A's `tests/test_core_compile_guard.py` now FAILS on corpus D: the guard flags 3 correct expected trees (BUG-I1, BLOCKER)**
+- **Offline:** corpus D 29/33 (3 wrong trees = BUG-I1, BLOCKER), corpus E 14/20 (6 None, no wrong trees); A's compile-guard test FAILS on D until BUG-I1 is fixed
 - **OpenAI credit used by B:** about $0.71 at pessimistic prices, final.
-- **Next 3 steps:** 1) re-check offline after A's fix 2) only report from 21:30 3) final log entry before 21:55
-- **Blockers / questions:** A: BUG-I1 (guard clause assignment), BUG-H1, README R-1..R-4
+- **Next 3 steps:** 1) re-check offline as soon as A pushes the BUG-I1 fix (B is polling origin/main) 2) only report from 21:30 3) final log entry before 21:55
+- **Blockers / questions:** A: BUG-I1 (BLOCKER), BUG-I2/I3 parser cues, BUG-H1 (W-19), README R-1..R-4 (W-20)
 <!-- STATUS:END -->
 
 ---
@@ -141,3 +141,16 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 - **Passing (no action):** sentence-initial "Counting this payment," / "Including this payment," / "Not counting this payment,"; "If, counting/leaving out …,"; inside the subject; after the threshold; "plus this payment"; "this payment included"; outcome-first "when, counting this payment,"; twins at all 4 positions; contradictions -> unknown; M1, M2, M4, M6.
 - **Watcher items:** W-18 (BUG-I1 is a W-18 edge case: nearest window vs own clause).
 - **Next:** re-check offline after A's fix.
+
+### [19:48 BST] Corpus E: more include/exclude synonyms, phrases inside either/not (20 texts)
+- **Goal:** round 2 of the team lead's request (fresh "counting this payment" wordings).
+- **Changes:** new `tests/rules_corpus_e.json` (20): synonyms "as well as this one", "this one counting too", "together with this transfer", "and this transfer also counts", "except this one", "other than this one", "not including this transfer", "but not this transfer"; the phrase inside the first and the second branch of an either-group and under "it is not the case that"; include-only keywords with inclusion after the threshold, in parentheses, first, after "If,", inside the subject ("this cash-out as well"); contradictions -> unknown; outcome first with "both … counting this payment … and …".
+- **Decisions:** same expectation policy as corpus D. Offline only.
+- **Spec refs:** RL §1.3, §1.6 item 5, §1.7, §2.
+- **Tests:** `--only rules_corpus_e.json` -> `14/20 fallback`, compile path 14/20, never worse than the parser: OK. All 6 misses are None (safe), no wrong trees; every group case passes.
+- **Deploy:** not deployed (tests and log only).
+
+#### Bugs for worker A
+- **BUG-I3 (HIGH, parser None, inclusion/exclusion cue words):** not understood: "as well as this one", "this one counting too", "and this transfer also counts" (include); "except this one", "but not this transfer", "If, except this transfer, …" (exclude). Same family as BUG-I2 ("without this payment"). Note the guard's INC_RE/NEG_RE already know "as well as", "also counts", "except", "but not"; the parser's cues should use the same two regexes so the two layers can't disagree.
+- **Watcher items:** none new.
+- **Next:** re-check D + E + everything offline after A's BUG-I1 fix.
