@@ -4,14 +4,14 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** tests only (TEAM.md 19:02). LLM path measured for W-12; hard/adversarial corpus added.
+- **Phase:** tests only (TEAM.md 19:02). W-13 held-out corpus done; waiting for A's window guard to re-run the hard set.
 - **Unit tests:** `tests/test_rules_features.py` 26/26
-- **Corpus, fallback (RULES_LLM=off, A's 22b8536):** 301/304 (orig 19/19, B 86/86, wide 171/171, **hard 25/28**)
-- **Corpus, LLM (gpt-5.4-mini, reasoning none):** 127/133 at 19:20 (orig+B+hard); hard set 27/28 on 22b8536
-- **OpenAI credit used by B so far:** about $0.40 at pessimistic prices ($1/M input, $0.25/M cached, $5/M output); B's cap is $1, the rest is for the graders
-- **Broken:** (1) LLM snaps an undefined/wrong window to a real keyword every time (20-min card count -> `f.card_30m`, 4/4 runs; "15 minutes, counting this transfer" -> `f.senders_to_cp_60m`); the invented-name guard can't see it. (2) LLM is not deterministic run-to-run. (3) parser: "had not been active for 400 days or more" -> `unknown.*` (silent wrong tree)
-- **Next 3 steps:** 1) re-run hard set with --llm after A's window guard lands (~$0.04) 2) paraphrases for each new fix 3) stop spending credit after that
-- **Blockers / questions:** team lead: pass the window-guard suggestion (entry 19:30) to worker A
+- **Held-out (W-13, 47 fresh texts):** parser 40/47 (4 None, 3 WRONG trees); LLM **47/47**
+- **Other corpora:** parser 301/304 (hard 25/28); LLM 127/133 (19:20), hard 27/28 on 22b8536
+- **Recommendation (W-13 compile order):** keep LLM -> parser, add the window-number guard (entry 19:30)
+- **OpenAI credit used by B:** about $0.46 at pessimistic prices (cap $1; the rest is for the graders)
+- **Next 3 steps:** 1) re-run hard set with --llm when the window guard lands (~$0.04) 2) paraphrases for A's parser fixes 3) then stop spending credit
+- **Blockers / questions:** team lead: pass to A: window guard (19:30 entry) + 3 parser wrong trees (19:40 entry)
 <!-- STATUS:END -->
 
 ---
@@ -47,3 +47,14 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 - **Credit (W-08):** B spent about $0.40 (pessimistic) in total: probe 3 calls, full run 133, re-checks 10, low-effort 5+121, hard re-run 28. Real cost is likely lower (cached input). Further B runs: hard set only, about $0.04 each.
 - **Watcher items:** W-12 (data supplied: scores, every miss, cost), W-11 (B's corpus confirms A's parser fixes: corpus_b 86/86).
 - **Next:** re-run the hard set with --llm once A lands the window guard; then stop spending credit.
+
+### [19:40 BST] W-13 held-out corpus: parser 40/47, LLM 47/47 -> keep LLM first
+- **Goal:** W-13: measure both compile paths on wording nobody tuned against, and decide the compile order from data.
+- **Changes:** new `tests/rules_corpus_holdout.json`, 47 texts in styles no other corpus uses: "Should …", "Whenever …", "in case …", "Two things together mean …", "three things hold: a; b; c", window before subject ("If, in the 60 minutes before this one, …"), passive counts ("3 or more card payments … were made on this card"), "distinct", "biggest single", "add up to", "totals", "went through … agents", "switched to", "available balance", "percent of", outcome first, outcome in a separate sentence, not over an any-list, typed number on a string fact, an unknown concept, an undefined window (90-min failed logins). Disclosure: B skimmed lines 1-140 of the OLD `fallback_parser.py` at 19:10, before A's 22b8536 rewrite; the held-out texts were written from RL §1.7 and the keyword table, not from the parser.
+- **Decisions:** compile order stays **LLM first, hand parser as fallback** (as W-13 says until decided). Data: held-out LLM 47/47 vs parser 40/47 with 3 wrong trees; hard set LLM 27/28 vs parser 25/28; LLM's only repeatable error is window snapping, which a deterministic guard can route to the parser. Parser-first would lose on unseen wording (PS §14: hidden nights use other wording).
+- **Spec refs:** PS §14 (other wording on hidden nights), RL §1.7, RL §1.6 item 5.
+- **Tests:** `--only rules_corpus_holdout.json` -> `40/47 fallback`; `--llm --only rules_corpus_holdout.json` -> `openai: 47 calls, 170730 input tokens (162432 cached), 2396 output tokens; pessimistic cost $0.061`, `47/47 llm (10.4s)`. Features 26/26.
+- **Deploy:** not deployed (tests and log only).
+- **Problems / open questions (for worker A, parser, only matters when the LLM is down):** WRONG trees: (1) "If at least 4 distinct accounts have sent transfers to this payee in the 60 minutes before this one, not counting this transfer" -> `event.counterparty.account_id gte 4` (want `f.payers_60m gte 4`); (2) "If the customer opened the account 7 days ago or less" -> `unknown.the_customer_opened_the_account_days` (want `event.customer.account_age_days lte 7`); (3) "If the customer's device trust level is \"LOW\"" -> `event.device_id eq "LOW"` (an unknown concept compiled to a real field; want unknown). None (safe): "three things hold: a; b; c", window-before-subject cash-out count, "totals" out_new_sum_90m, "a Dhaka clock showed hour 3".
+- **Watcher items:** W-13 (corpus + both scores + compile-order decision with data), W-14 (supports it: log LLM/parser disagreements, these are exactly the cases above).
+- **Next:** re-run the hard set with --llm when A's window guard lands; otherwise stop spending credit.
