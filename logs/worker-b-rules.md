@@ -4,12 +4,13 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** tests only. B-1..B-7 done; corpus D (33) and E (20) of include/exclude wordings (team lead's request). No more OpenAI spending by B.
+- **Phase:** tests only. Verified 101d9ac (BUG-H1 fixed, README R-1..R-4). Waiting for BUG-I1 (W-21). No more OpenAI spending by B.
+- **Offline (101d9ac):** corpus 448/458 = compile path; C 46/46, hard 36/36, holdout 47/47, D 29/33, E 14/20; never worse than the parser: OK
+- **Still failing:** A's `tests/test_core_compile_guard.py` (BUG-I1 / W-21: guard flags 3 correct trees in corpus D)
 - **Unit tests:** features 30/30, engine facts night 65/65, engine B-6 OK
-- **Offline:** corpus D 29/33 (3 wrong trees = BUG-I1, BLOCKER), corpus E 14/20 (6 None, no wrong trees); A's compile-guard test FAILS on D until BUG-I1 is fixed
 - **OpenAI credit used by B:** about $0.71 at pessimistic prices, final.
-- **Next 3 steps:** 1) re-check offline as soon as A pushes the BUG-I1 fix (B is polling origin/main) 2) only report from 21:30 3) final log entry before 21:55
-- **Blockers / questions:** A: BUG-I1 (BLOCKER), BUG-I2/I3 parser cues, BUG-H1 (W-19), README R-1..R-4 (W-20)
+- **Next 3 steps:** 1) re-check as soon as A pushes the W-21 fix (B polls origin/main) 2) only report from 21:30 3) final log entry before 21:55
+- **Blockers / questions:** A: BUG-I1 (W-21, BLOCKER), BUG-I2/I3 (parser cue words)
 <!-- STATUS:END -->
 
 ---
@@ -154,3 +155,14 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 - **BUG-I3 (HIGH, parser None, inclusion/exclusion cue words):** not understood: "as well as this one", "this one counting too", "and this transfer also counts" (include); "except this one", "but not this transfer", "If, except this transfer, …" (exclude). Same family as BUG-I2 ("without this payment"). Note the guard's INC_RE/NEG_RE already know "as well as", "also counts", "except", "but not"; the parser's cues should use the same two regexes so the two layers can't disagree.
 - **Watcher items:** none new.
 - **Next:** re-check D + E + everything offline after A's BUG-I1 fix.
+
+### [19:50 BST] Verified 101d9ac: BUG-H1 fixed, no regressions; BUG-I1 still open
+- **Goal:** B-5 re-check of A's push 101d9ac.
+- **Changes:** none (log only).
+- **Decisions:** none.
+- **Spec refs:** RL §1.3, §1.4 box (not over a missing leaf), §1.6 item 5.
+- **Tests:** `tests/test_rules_corpus.py` -> `rules_corpus.json 19/19`, `b 86/86`, `c 46/46` (was 44), `hard 36/36` (was 34: BUG-H1's not/either cases now pass), `holdout 47/47` (was 46), `wide 171/171`, `d 29/33`, `e 14/20`, `corpus: 448/458`, `compile path 448/458`, never worse than the parser OK. `tests/test_core_compile_guard.py` -> FAIL (457 trees): only BUG-I1's corpus D trees. `features: 30/30`, `engine facts night: 65/65`, `engine B-6: OK`.
+- **Deploy:** not deployed (log only).
+- **Problems / open questions:** open for A: BUG-I1 (W-21, BLOCKER: D's M3, M5, P6 wrong trees), BUG-I2 ("without this payment"), BUG-I3 (6 cue words in corpus E). README R-1..R-4 read in 101d9ac: addressed.
+- **Watcher items:** W-19 verified by B's tests (BUG-H1), W-20 (README) addressed by A, W-21 open.
+- **Next:** re-check after the W-21 push.
