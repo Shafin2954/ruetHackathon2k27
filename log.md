@@ -3,17 +3,16 @@
 Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; entries below are append-only.
 
 <!-- STATUS:BEGIN -->
-## Current status
-- **Phase:** core done; rules: hand parser first -> OpenAI gpt-5.4-mini (Gemini flash-lite only if the parser cannot read the text) -> deterministic guards (invented keyword, window / include-current) -> parser tree or `unknown.*`; parser alone 458/458 on all corpora
-- **Live URL:** https://night-watch-sh54.onrender.com  (Render Free, Singapore, service `night-watch-sh54`, auto-deploy from `main`)
-- **Last replay (local, 20:48, both `RULES_LLM=off` and LLM on, + QA-REALISTIC-RULES 101/101):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all
-- **Last replay (live, 20:52, ed38907 = code of 9889729, W-25):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; QA-REALISTIC-RULES `116/116`; dup identical on all; max latency 1.8 s
-- **Rule corpora (545 texts, 11 files):** compile path with LLM off `540/545` (5 None, no wrong trees); blind holdout2 `25/26`; LLM path with guards: blind F + G `61/61`, hard + D + E `89/89`, C + holdout `93/93`; guard flags 0 expected trees; B's features `30/30`, engine `65/65`, realistic night H `84/84`, B-6 OK
+## Current status: FINAL
+- **Phase:** FINAL (final push at 21:14 on the team lead's instruction; nothing is pushed after the last log-only push, and nothing after 21:58). Core per PS §5-§10; rules: hand parser first -> OpenAI gpt-5.4-mini (Gemini flash-lite only if the parser cannot read the text) -> deterministic guards (invented keyword, window / include-current) -> parser tree or `unknown.*`; multi-rule combination per the organizer clarification (W-25)
+- **Live URL:** https://night-watch-sh54.onrender.com  (Render Free, Singapore, service `night-watch-sh54`, auto-deploy from `main`; one uvicorn worker; self-ping every 3 min)
+- **Last replay (local, 21:14, both `RULES_LLM=off` and LLM on):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; QA-REALISTIC-RULES `116/116`; dup identical on all
+- **Last replay (live):** see the last entry (final live replay after this push goes live); previous: 20:52 on ed38907, every night 100%
+- **Offline tests (21:14):** `test_core_combine` 10/10; `test_core_compile_guard` OK; `test_rules_corpus` 540/545 (5 None, no wrong trees); `test_rules_engine` facts 65/65, B-6 OK, night H 98/98, combination edges OK; `test_rules_features` 30/30
 - **Working:** everything in PS §5-§10 + rule compile with three layers
-- **Broken / missing:** nothing known
-- **Work for worker B:** `logs/tasks-for-worker-b.md` (now B-8: second blind set on today's changes); B reports bugs in `logs/worker-b-rules.md` under "Bugs for worker A"
-- **Next 3 steps:** 1) fix whatever B (B-8 blind set) / QA / watcher report 2) feature freeze 21:30 3) final live replay, FINAL status by 21:50
-- **Blockers / questions for team lead:** (a) external uptime pinger on `/health` every 5 min (guide given in chat): please confirm it is set (the service now also pings itself every 3 min, see 19:50 entry, but an external monitor is the real guarantee); (b) optional (W-09): Render -> `night-watch-sh54` -> Settings -> Build Filters -> Ignored paths `*.md`, `logs/**`, `docs/**`, `tests/**`, `tools/**`
+- **Broken / missing:** nothing known. Known limit: 5 of 545 corpus texts compile to "never matches" when both LLMs are down
+- **Next 3 steps:** none: frozen. Keep the service up until 12 Dec 22:00; do not push or redeploy
+- **Blockers / questions for team lead:** (a) external uptime pinger on `/health` every 5 min: please confirm it is set (the service pings itself every 3 min, but an external monitor is the real guarantee); (b) make the repo public at 22:00 (team lead only)
 <!-- STATUS:END -->
 
 ---
@@ -424,3 +423,14 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** none.
 - **Watcher items:** W-25 live-verified.
 - **Next:** check-in 21:17; feature freeze 21:30; FINAL by 21:50.
+
+### [21:14 BST] FINAL push (team lead: "do the final push now")
+- **Goal:** the team lead (via the watcher) asked for the final push now instead of 21:36.
+- **Changes:** `log.md` status block set to FINAL. This push also carries the held log commit (live replay of W-25). App code unchanged since 9889729.
+- **Decisions:** one code-free final push, then one log-only push with the live replay result (before 21:55), then nothing.
+- **Spec refs:** AGENTS.md §0.1, §5.
+- **Tests:** offline: combine 10/10, compile guard OK, corpus 540/545, engine 65/65 + B-6 OK + night H 98/98 + combination edges OK, features 30/30. Local replay (21:14) on the `RULES_LLM=off` and LLM servers: Night 0 `40/40`, CORE-ISO `77/77`, CORE-LEDGER `116/116`, CORE-ORDER `85/85`, CORE-RUSH `190/190`, QA-REALISTIC-RULES `116/116`, duplicates identical on all.
+- **Deploy:** this push auto-deploys; live replay next.
+- **Problems / open questions:** none.
+- **Watcher items:** final-push request.
+- **Next:** live replay; log it; stop.
