@@ -4,12 +4,12 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** tests only. Working through `logs/tasks-for-worker-b.md`: B-1 corpus C done (46), B-4 LLM on C done; next B-2, B-3.
-- **Unit tests:** `tests/test_rules_features.py` 26/26
-- **Corpus C (46, blind):** parser 34/46 (7 wrong trees), LLM 40/46. **Held-out (47):** parser 40/47, LLM 47/47.
+- **Phase:** tests only. Tasks B-1, B-2, B-3, B-4 from `logs/tasks-for-worker-b.md` done. Waiting for W-15 to re-run the LLM on hard + C.
+- **Unit tests:** features 30/30, engine facts night 65/65 (offline), corpus 375/397 offline (misses = parser bugs listed under "Bugs for worker A")
+- **LLM:** corpus C 40/46, held-out 47/47, hard 27/28
 - **OpenAI credit used by B:** about $0.52 at pessimistic prices (cap $1; the rest is for the graders)
-- **Next 3 steps:** 1) B-2 feature edge cases 2) B-3 engine facts test (offline) 3) re-run hard + C with --llm after W-15 lands (~$0.10)
-- **Blockers / questions:** A: decide BUG-C3 (include/exclude contradiction -> unknown?) below
+- **Next 3 steps:** 1) re-run --llm on hard + C after W-15 lands (~$0.10) 2) paraphrases for A's parser fixes 3) stop new work at 21:30
+- **Blockers / questions:** A: BUG-C3 decision (include/exclude contradiction)
 <!-- STATUS:END -->
 
 ---
@@ -75,3 +75,14 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 - **Held-out wrong trees (from 19:30 entry, parser):** "4 or more distinct accounts … not counting this transfer" -> `event.counterparty.account_id gte 4` (want f.payers_60m); "the customer opened the account 7 days ago or less" -> unknown (want account_age_days lte 7); "device trust level" -> event.device_id.
 - **Watcher items:** W-13 (more held-out data), W-15 (more cases), W-16 (still failing on a new paraphrase).
 - **Next:** B-2 feature edge cases, B-3 engine facts test.
+
+### [19:34 BST] B-2 feature edge cases + B-3 engine-level facts test
+- **Goal:** tasks B-2 and B-3 from `logs/tasks-for-worker-b.md`.
+- **Changes:** `tests/test_rules_features.py` +4 tests (B-2): past events without the key never count and a current event without it gives missing (card_id, payee); distinct counts with null and mixed types ("7", 7, true = 3); Dhaka midnight (first_seen yesterday at 00:05 = 1 day, txn.hour 23:59:59 = 23 and 00:00:00 = 0, mins_since across midnight, a 10-min window spanning midnight); exact integer arithmetic (floor(10^17/3), 2^53+1, avg 0). New `tests/test_rules_engine.py` (B-3): drives `app.engine.Night` offline (RULES_LLM=off) through an 11-event night with 5 rules (one disabled, one unknown concept, one reading only event.amount) and a RULES_UPDATE.
+- **Decisions:** B-2 item 4 (history event with a later ts) is not tested: it can't happen, because ts strictly increases with seq (PS §7.2) and the sequencer appends history in seq order. If it did, window features would skip it (ts outside [t-W, t]) but f.mins_since_* would return a negative number and f.last_* would use it; no change needed. NOTE (not a bug): the code counts agent ids 7 and 7.0 as two distinct values; JSON has one number type, but contest ids are strings and numbers are whole (RL §1.4), so it can't arise.
+- **Spec refs:** PS §7.2, §8.2, §10.2 steps 1-3 and 6; RL §1.4, §1.6 items 1-6, §2.
+- **Tests:** `tests/test_rules_features.py` -> `features: 30/30 tests passed`; `tests/test_rules_engine.py` -> `engine facts night: 65/65 checks passed`: INSUFFICIENT_FUNDS and FROZEN send facts {}, money-in credited into a frozen account with facts {}, the declined seq 5 counts in f.out_count_10m of seq 6 (RL §1.6 item 1), facts = exactly the built-ins + features of ENABLED rules (no event.amount, no disabled f.card_30m, no unknown risk score), after the update the facts switch to R-ATO-03's two features, and f.failed_logins_45m counts a login from before the update (RL §1.6 item 2), missing SIM swap -> null.
+- **Deploy:** not deployed (tests and log only).
+- **Problems / open questions:** none in the engine or features; all open bugs are in the "Bugs for worker A" list of the previous entry.
+- **Watcher items:** none new.
+- **Next:** re-run the LLM on hard + C once W-15 lands; then only report.

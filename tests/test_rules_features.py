@@ -330,6 +330,62 @@ def test_bills_20m():
     hist = [ev("BILL_PAY", 20 * M), ev("BILL_PAY", 1), ev("BILL_PAY", 20 * M + 1), ev("TRANSFER", 1)]
     eq(get(ev("BILL_PAY"), hist, "f.bills_20m"), 2, "bills_20m")
 
+# =============================================================== B-2 edge cases (logs/tasks-for-worker-b.md)
+# Items 1-2 (declined payments count; features read after a RULES_UPDATE see older events) are checked end to end in
+# tests/test_rules_engine.py. Item 4 (a history event with a later ts) cannot happen: ts strictly increases with seq
+# (PS §7.2) and history is appended in seq order by the sequencer; see the log entry for what the code would do.
+
+
+def test_b2_past_event_without_key_never_counts():
+    hist = [ev("CARD_TXN", 60, card_id=DEL), ev("CARD_TXN", 60, card_id=None), ev("CARD_TXN", 60)]
+    eq(get(ev("CARD_TXN"), hist, "f.card_30m"), 1, "past card payments without card_id never count")
+    hist = [ev("TRANSFER", 60, cp={"account_id": None}), ev("TRANSFER", 60, account_id="A-2")]
+    eq(get(ev("TRANSFER"), hist, "f.senders_15m"), 2, "past transfer without payee never counts; current counts")
+    cur = ev("TRANSFER")
+    cur["counterparty"]["account_id"] = None
+    eq(get(cur, hist, "f.senders_15m"), None, "current transfer without payee -> missing (not 0, not 1)")
+
+
+def test_b2_distinct_with_null_and_types():
+    hist = [ev("MFS_CASHOUT", 60, agent_id=None), ev("MFS_CASHOUT", 60, agent_id="7"), ev("MFS_CASHOUT", 60, agent_id=7),
+            ev("MFS_CASHOUT", 60, agent_id=True)]
+    # "7", 7 and True are three different values (different JSON types); null is skipped.
+    # (Not tested: 7 vs 7.0. The code counts them as 2 values; JSON has one number type, but contest ids are strings and
+    # every number is whole (RL §1.4), so it can't arise. NOTE in logs/worker-b-rules.md.)
+    eq(get(ev("MFS_CASHOUT", agent_id="7"), hist, "f.agents_90m"), 3, "distinct by JSON type, null skipped")
+
+
+def test_b2_dhaka_midnight_and_hour():
+    late = ev("TRANSFER", cp={"first_seen": "2026-12-10"})
+    late["ts"] = "2026-12-11T00:05:00+06:00"
+    eq(get(late, [], "counterparty.first_seen_days"), 1, "first_seen yesterday, event 00:05 Dhaka -> 1 day")
+    a = ev("TRANSFER")
+    a["ts"] = "2026-12-10T23:59:59+06:00"
+    eq(get(a, [], "txn.hour"), 23, "23:59:59 -> 23")
+    b = ev("TRANSFER")
+    b["ts"] = "2026-12-11T00:00:00+06:00"
+    eq(get(b, [], "txn.hour"), 0, "00:00:00 -> 0")
+    hist = [ev("SIM_SWAP", 0)]
+    hist[0]["ts"] = "2026-12-10T23:59:59+06:00"
+    eq(get(b, hist, "f.mins_since_sim_swap"), 0, "1 second across midnight -> 0 whole minutes")
+    hist = [ev("TRANSFER", 0, amount=5)]
+    hist[0]["ts"] = "2026-12-10T23:50:00+06:00"
+    eq(get(b, hist, "f.out_count_10m"), 1, "window [t-10min, t] spans midnight")
+
+
+def test_b2_amount_pct_exact_integers():
+    c = ev("TRANSFER", amount=10 ** 15)
+    c["customer"]["avg_monthly_out"] = 3
+    eq(get(c, [], "txn.amount_pct_of_monthly_avg"), 33333333333333333, "floor(10^17 / 3) with no float rounding")
+    c = ev("TRANSFER", amount=2 ** 53 + 1)
+    c["customer"]["avg_monthly_out"] = 100
+    eq(get(c, [], "txn.amount_pct_of_monthly_avg"), 2 ** 53 + 1, "2^53+1 survives (a float would round it)")
+    c = ev("TRANSFER", amount=1)
+    c["customer"]["avg_monthly_out"] = 0
+    eq(get(c, [], "txn.amount_pct_of_monthly_avg"), 100, "avg 0 -> max(1, 0) = 1")
+    hist = [ev("TRANSFER", 60, amount=2 ** 53), ev("TRANSFER", 60, amount=1)]
+    eq(get(ev("TRANSFER"), hist, "f.out_sum_15m"), 2 ** 53 + 1, "sums stay exact integers")
+
 # =============================================================== operators (RL §1.3-1.4)
 
 
