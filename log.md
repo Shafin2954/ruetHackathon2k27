@@ -4,15 +4,15 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** core done; rules: OpenAI gpt-5.4-mini -> Gemini flash-lite hedge -> hand-written fallback parser (now 276/276 on all corpora with no LLM); invented-keyword guard
+- **Phase:** core done; rules: hand parser first -> OpenAI gpt-5.4-mini (Gemini flash-lite only if the parser cannot read the text) -> deterministic guards (invented keyword, window / include-current) -> parser tree or `unknown.*`; parser alone 458/458 on all corpora
 - **Live URL:** https://night-watch-sh54.onrender.com  (Render Free, Singapore, service `night-watch-sh54`, auto-deploy from `main`)
 - **Last replay (local, 19:53, both `RULES_LLM=off` and LLM on):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all
-- **Last replay (live, 19:26, 22b8536):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all; max latency 2.5 s (first compile)
+- **Last replay (live, 19:56, a630f8f = code of 886dbb0):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all; max latency 1.6 s
 - **Rule corpora (458 texts, 8 files):** compile path with LLM off `458/458`; guard flags `0/457` expected trees; LLM path with guards: hard + D + E `89/89`, C + holdout `93/93`; B's features `30/30`, engine facts `65/65`, engine B-6 OK; compile guard/policy `15/15`
 - **Working:** everything in PS §5-§10 + rule compile with three layers
 - **Broken / missing:** nothing known
 - **Work for worker B:** `logs/tasks-for-worker-b.md` (now B-8: second blind set on today's changes); B reports bugs in `logs/worker-b-rules.md` under "Bugs for worker A"
-- **Next 3 steps:** 1) live replay of this deploy 2) fix whatever B/QA/watcher report 3) feature freeze 21:30, final live replay, FINAL status
+- **Next 3 steps:** 1) fix whatever B (B-8 blind set) / QA / watcher report 2) feature freeze 21:30 3) final live replay, FINAL status by 21:50
 - **Blockers / questions for team lead:** (a) external uptime pinger on `/health` every 5 min (guide given in chat): please confirm it is set (the service now also pings itself every 3 min, see 19:50 entry, but an external monitor is the real guarantee); (b) optional (W-09): Render -> `night-watch-sh54` -> Settings -> Build Filters -> Ignored paths `*.md`, `logs/**`, `docs/**`, `tests/**`, `tools/**`
 <!-- STATUS:END -->
 
@@ -290,3 +290,14 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** none.
 - **Watcher items:** W-20 kept accurate.
 - **Next:** live replay once deploys settle.
+
+### [19:57 BST] Live replay of the W-21 deploy; timestamp correction
+- **Goal:** verify 886dbb0 (W-21 guard, shared wording table) on the live URL.
+- **Changes:** `log.md` only (status block: phase line rewritten for the current compile order, live replay result).
+- **Decisions:** waited until Render had finished swapping instances (886dbb0 live 19:54:49, then a630f8f, B's log commit with the same code, live 19:55:32) before replaying, because a swap wipes an open night (watcher a001089).
+- **Spec refs:** PS §5 (8 s per request).
+- **Tests:** live, `tools/replay_night.py --base https://night-watch-sh54.onrender.com problem/Night_Watch_Night_0.json tests/core_nights/*.json --dup` -> `REPLAY P-03: checks 40/40 ... max latency 1415ms`, `CORE-ISO 77/77 (1548ms)`, `CORE-LEDGER 116/116 (1082ms)`, `CORE-ORDER 85/85 (1605ms)`, `CORE-RUSH 190/190 (1179ms)`, duplicates identical 7/7, 14/14, 19/19, 22/22, 32/32. `/health` -> `{"status":"ok"}`.
+- **Deploy:** a630f8f live (code = 886dbb0).
+- **Problems / open questions:** **timestamp correction:** the headings of my entries "19:46", "19:50", "19:55", "19:58" and "20:00" were ahead of the clock; the real commit times (BST) are 19:40 (5dba87d), 19:42 (1549b3f), 19:49 (101d9ac), 19:53 (886dbb0), 19:54 (d855081). Content unchanged. From now on headings use `date`.
+- **Watcher items:** W-21 live-verified by this replay (B verified it offline in a630f8f).
+- **Next:** process B-8 / watcher items on the 20-40 min loop; feature freeze 21:30.
