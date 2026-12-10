@@ -1,0 +1,485 @@
+[
+ {
+  "text": "Counting this payment, if the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one is 60000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_30m_inc",
+   "op": "gte",
+   "value": 60000
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "P1 sentence-initial"
+ },
+ {
+  "text": "If, counting this payment, the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one is 60000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_30m_inc",
+   "op": "gte",
+   "value": 60000
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "P2 right after If"
+ },
+ {
+  "text": "If the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments), counting this payment, in the 30 minutes before this one is 60000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_30m_inc",
+   "op": "gte",
+   "value": 60000
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "P3 between subject and window"
+ },
+ {
+  "text": "If the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one, counting this payment, is 60000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_30m_inc",
+   "op": "gte",
+   "value": 60000
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "P4 right after window"
+ },
+ {
+  "text": "If the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one is 60000 Taka or more, counting this payment, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_30m_inc",
+   "op": "gte",
+   "value": 60000
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "P5 after the threshold"
+ },
+ {
+  "text": "If the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one (counting this payment) is 60000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_30m_inc",
+   "op": "gte",
+   "value": 60000
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "P6 in parentheses (guard drops parentheses?)"
+ },
+ {
+  "text": "If the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one, with this payment counted, is 60000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_30m_inc",
+   "op": "gte",
+   "value": 60000
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "P7 'with this payment counted'"
+ },
+ {
+  "text": "If the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one, this payment included, is 60000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_30m_inc",
+   "op": "gte",
+   "value": 60000
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "P8 'this payment included'"
+ },
+ {
+  "text": "Including this payment, if the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one is 60000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_30m_inc",
+   "op": "gte",
+   "value": 60000
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "P9 'Including this payment,' first"
+ },
+ {
+  "text": "If the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one plus this payment is 60000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_30m_inc",
+   "op": "gte",
+   "value": 60000
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "P10 'plus this payment'"
+ },
+ {
+  "text": "Hold it for the analysts as an account takeover when, counting this payment, the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one is 60000 Taka or more. Keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_30m_inc",
+   "op": "gte",
+   "value": 60000
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "P11 outcome first, inclusion after 'when,'"
+ },
+ {
+  "text": "Not counting this payment, if the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one is 60000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_30m",
+   "op": "gte",
+   "value": 60000
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "N1 sentence-initial 'Not counting'"
+ },
+ {
+  "text": "If, leaving out this payment, the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one is 60000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_30m",
+   "op": "gte",
+   "value": 60000
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "N2 'leaving out' after If"
+ },
+ {
+  "text": "If the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one, without this payment, is 60000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_30m",
+   "op": "gte",
+   "value": 60000
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "N3 'without this payment'"
+ },
+ {
+  "text": "If the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one is 60000 Taka or more, apart from this payment, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_30m",
+   "op": "gte",
+   "value": 60000
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "N4 'apart from' after threshold"
+ },
+ {
+  "text": "If the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one is 60000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "f.out_sum_30m",
+   "op": "gte",
+   "value": 60000
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "N5 silence -> the non-counting twin"
+ },
+ {
+  "text": "Counting this transfer, if 4 or more different accounts sent transfers to this payee in the 60 minutes before this one, hold it for the analysts as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "f.senders_to_cp_60m",
+   "op": "gte",
+   "value": 4
+  },
+  "decision": "HOLD",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "T1 'Counting this transfer,' first"
+ },
+ {
+  "text": "If, not counting this transfer, 4 or more different accounts sent transfers to this payee in the 60 minutes before this one, hold it for the analysts as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "f.payers_60m",
+   "op": "gte",
+   "value": 4
+  },
+  "decision": "HOLD",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "T2 'not counting' after If"
+ },
+ {
+  "text": "If the number of different accounts, this transfer included, that sent transfers to this payee in the 60 minutes before this one is 4 or more, hold it for the analysts as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "f.senders_to_cp_60m",
+   "op": "gte",
+   "value": 4
+  },
+  "decision": "HOLD",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "T3 inside the subject"
+ },
+ {
+  "text": "If the number of different accounts sent transfers to this payee in the 60 minutes before this one is 4 or more, not counting this transfer, hold it for the analysts as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "f.payers_60m",
+   "op": "gte",
+   "value": 4
+  },
+  "decision": "HOLD",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "T4 after the threshold"
+ },
+ {
+  "text": "Counting this cash-out, if MFS cash-outs from this account used 3 or more different agents in the 90 minutes before this event, hold it for the analysts as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "f.agents_90m",
+   "op": "gte",
+   "value": 3
+  },
+  "decision": "HOLD",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "I1 agents, 'Counting this cash-out,' first"
+ },
+ {
+  "text": "If, this card payment included, the largest card payment on this card in the 120 minutes before this event is 40000 Taka or more, hold it for the analysts as card testing and keep checking the rest.",
+  "when": {
+   "fact": "f.card_max_120m",
+   "op": "gte",
+   "value": 40000
+  },
+  "decision": "HOLD",
+  "reason": "CARD_TESTING",
+  "freeze": false,
+  "stop": false,
+  "note": "I2 card max 120, 'this card payment included' first"
+ },
+ {
+  "text": "If the number of different accounts that sent transfers to this payee in the 15 minutes before this one is 3 or more, counting this transfer, hold it for the analysts as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "f.senders_15m",
+   "op": "gte",
+   "value": 3
+  },
+  "decision": "HOLD",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "I3 senders 15, after the threshold"
+ },
+ {
+  "text": "Not counting this transfer, if 3 or more different accounts sent transfers to this payee in the 30 minutes before this one, hold it for the analysts as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "unknown.cp_senders_30m_excl",
+   "op": "gte",
+   "value": 3
+  },
+  "decision": "HOLD",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "I4 contradiction first -> unknown"
+ },
+ {
+  "text": "If MFS cash-outs from this account used 3 or more different agents in the 90 minutes before this event, leaving out this one, hold it for the analysts as mule activity and keep checking the rest.",
+  "when": {
+   "fact": "unknown.agents_90m_excl",
+   "op": "gte",
+   "value": 3
+  },
+  "decision": "HOLD",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "I5 contradiction 'leaving out this one' -> unknown"
+ },
+ {
+  "text": "Counting this payment, if the number of outgoing payments (transfers, MFS cash-outs, card payments or bill payments) from this account in the 10 minutes before this one is 3 or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "fact": "unknown.out_count_10m_inc",
+   "op": "gte",
+   "value": 3
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "E1 out_count has no counting twin -> unknown"
+ },
+ {
+  "text": "If, including this card payment, the same card was used for 4 or more card payments in the 30 minutes before this one, hold it for the analysts as card testing and keep checking the rest.",
+  "when": {
+   "fact": "unknown.card_30m_inc",
+   "op": "gte",
+   "value": 4
+  },
+  "decision": "HOLD",
+  "reason": "CARD_TESTING",
+  "freeze": false,
+  "stop": false,
+  "note": "E2 card_30m has no counting twin -> unknown"
+ },
+ {
+  "text": "If the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one, counting this payment, is 60000 Taka or more, and the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 90 minutes before this one is 100000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "all": [
+    {
+     "fact": "f.out_sum_30m_inc",
+     "op": "gte",
+     "value": 60000
+    },
+    {
+     "fact": "f.out_sum_90m",
+     "op": "gte",
+     "value": 100000
+    }
+   ]
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "M1 inclusion belongs to the first window only"
+ },
+ {
+  "text": "If, counting this payment, the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one is 60000 Taka or more, and 2 or more outgoing payments (transfers, MFS cash-outs, card payments or bill payments) were made from this account in the 10 minutes before this one, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "all": [
+    {
+     "fact": "f.out_sum_30m_inc",
+     "op": "gte",
+     "value": 60000
+    },
+    {
+     "fact": "f.out_count_10m",
+     "op": "gte",
+     "value": 2
+    }
+   ]
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "M2 inclusion before the first window, second window silent"
+ },
+ {
+  "text": "If the number of outgoing payments (transfers, MFS cash-outs, card payments or bill payments) from this account in the 10 minutes before this one is 2 or more, and, counting this payment, the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one is 60000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "all": [
+    {
+     "fact": "f.out_count_10m",
+     "op": "gte",
+     "value": 2
+    },
+    {
+     "fact": "f.out_sum_30m_inc",
+     "op": "gte",
+     "value": 60000
+    }
+   ]
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "M3 inclusion BETWEEN two windows, belongs to the second"
+ },
+ {
+  "text": "If the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one, not counting this payment, is 40000 Taka or more, and the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one, counting this payment, is 50000 Taka or more, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "all": [
+    {
+     "fact": "f.out_sum_30m",
+     "op": "gte",
+     "value": 40000
+    },
+    {
+     "fact": "f.out_sum_30m_inc",
+     "op": "gte",
+     "value": 50000
+    }
+   ]
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "M4 same window twice, opposite wording"
+ },
+ {
+  "text": "If, counting this payment, the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one is 60000 Taka or more, and, not counting this payment, the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one is 20000 Taka or less, hold it for the analysts as an account takeover and keep checking the rest.",
+  "when": {
+   "all": [
+    {
+     "fact": "f.out_sum_30m_inc",
+     "op": "gte",
+     "value": 60000
+    },
+    {
+     "fact": "f.out_sum_30m",
+     "op": "lte",
+     "value": 20000
+    }
+   ]
+  },
+  "decision": "HOLD",
+  "reason": "ACCOUNT_TAKEOVER",
+  "freeze": false,
+  "stop": false,
+  "note": "M5 both phrases fronted in their own clause"
+ },
+ {
+  "text": "If 4 or more different accounts sent transfers to this payee in the 60 minutes before this one, counting this transfer, and the sum of this account's outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 30 minutes before this one, not counting this payment, is 50000 Taka or more, hold it for the analysts as mule activity and keep checking the rest.",
+  "when": {
+   "all": [
+    {
+     "fact": "f.senders_to_cp_60m",
+     "op": "gte",
+     "value": 4
+    },
+    {
+     "fact": "f.out_sum_30m",
+     "op": "gte",
+     "value": 50000
+    }
+   ]
+  },
+  "decision": "HOLD",
+  "reason": "MULE_ACTIVITY",
+  "freeze": false,
+  "stop": false,
+  "note": "M6 two twin pairs, opposite wording"
+ }
+]

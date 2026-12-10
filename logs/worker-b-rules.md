@@ -4,13 +4,12 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** tests only. B-1..B-7 done. BUG-G1 verified fixed (5dba87d). **No more OpenAI spending by B.**
-- **Unit tests:** features 30/30, engine facts night 65/65, engine B-6 checks OK, A's compile guard/policy OK on all B files
-- **Offline (5dba87d):** corpus 400/405, compile path 400/405, never worse than the parser: OK
-- **LLM path (5dba87d):** hard 34/34 (all answered by OpenAI, no repair)
-- **OpenAI credit used by B:** about $0.71 at pessimistic prices, final. Remaining credit is for the graders.
-- **Next 3 steps:** 1) re-run offline tests after A's next push 2) only report from 21:30 3) final log entry before 21:55
-- **Blockers / questions:** A: BUG-H1 (undefined concept under not/either) and README items R-1..R-3 below
+- **Phase:** tests only. B-1..B-7 done; corpus D (inclusion wording at every position, team lead's request) added. No more OpenAI spending by B.
+- **Unit tests:** features 30/30, engine facts night 65/65, engine B-6 OK
+- **Offline:** corpus D 29/33 (parser = compile path); **A's `tests/test_core_compile_guard.py` now FAILS on corpus D: the guard flags 3 correct expected trees (BUG-I1, BLOCKER)**
+- **OpenAI credit used by B:** about $0.71 at pessimistic prices, final.
+- **Next 3 steps:** 1) re-check offline after A's fix 2) only report from 21:30 3) final log entry before 21:55
+- **Blockers / questions:** A: BUG-I1 (guard clause assignment), BUG-H1, README R-1..R-4
 <!-- STATUS:END -->
 
 ---
@@ -123,3 +122,22 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 - **Checked and correct:** README concurrency claim (`Night._money` has no await; only SESSION_START / RULES_UPDATE await the compile), ledger, idempotency fingerprint, multi-rule combination (strictest wins), "never 422" (RL §1.8).
 - **Watcher items:** W-18 verified (BUG-G1 fixed), W-17 (BUG-H1 is its edge case).
 - **Next:** offline re-check after A's next push; only reports after 21:30.
+
+### [19:46 BST] Corpus D: include/exclude wording at every position (33 texts)
+- **Goal:** team lead (19:45): fresh wordings, especially "counting this payment" at different points in the sentence.
+- **Changes:** new `tests/rules_corpus_d.json` (33): for `f.out_sum_30m_inc` the inclusion phrase at 11 positions (sentence-initial, after "If,", between subject and window, after the window, after the threshold, in parentheses, "with this payment counted", "this payment included", "Including this payment,", "plus this payment", outcome first + "when, counting this payment,"); exclusion at 4 positions ("Not counting", "leaving out", "without", "apart from") + silence (-> `f.out_sum_30m`); the payers_60m / senders_to_cp_60m twins at 4 positions; include-only keywords with early/late inclusion and contradiction (-> unknown, watcher's BUG-C3 decision); exclusive-only keywords with inclusion (-> unknown); 6 rules with TWO windows where each phrase belongs to its own clause.
+- **Decisions:** silence where a counting twin exists -> the non-counting twin ("in the 30 minutes before this one" names earlier events), same as A's 19:46 policy. Offline only (B's credit is final).
+- **Spec refs:** RL §1.6 items 4-5, RL §1.7, RL §2 inc flags.
+- **Tests:** `--only rules_corpus_d.json` -> `29/33 fallback`, `compile path 29/33`, `never worse than the fallback parser: OK`. `tests/test_core_compile_guard.py` -> `compile guard/policy: FAIL ['guard: no expected tree of the corpora is flagged (437 trees)']` because of BUG-I1. All other files unchanged.
+- **Deploy:** not deployed (tests and log only).
+
+#### Bugs for worker A
+- **BUG-I1 (BLOCKER, `compiler._window_mismatch`, both paths, wrong trees):** the nearest-window rule assigns a counting phrase to the window of the PREVIOUS clause when the phrase opens the next clause:
+  (M3) "If the number of outgoing payments (…) from this account in the 10 minutes before this one is 2 or more, and, counting this payment, the sum of this account's outgoing payments (…) in the 30 minutes before this one is 60000 Taka or more, …" -> both leaves become unknown.* (want `all[f.out_count_10m gte 2, f.out_sum_30m_inc gte 60000]`).
+  (M5) "If, counting this payment, the sum … in the 30 minutes before this one is 60000 Taka or more, and, not counting this payment, the sum … in the 30 minutes before this one is 20000 Taka or less, …" -> `unknown.f.out_sum_30m_inc` (want `all[f.out_sum_30m_inc gte 60000, f.out_sum_30m lte 20000]`).
+  (P6) "… in the 30 minutes before this one (counting this payment) is 60000 Taka or more, …" -> `unknown.f.out_sum_30m_inc`: the guard drops every parenthesis, so the inclusion inside one is lost.
+  Suggested fix: split the text into clauses first (at ";", ", and ", " and, ", ", or ", " or, " outside quotes, but NOT inside "N or more" / "N or less" or the outgoing-kinds list), assign each counting phrase to the window of ITS clause (nearest only within the clause); drop only the outgoing-kinds parenthetical, keep other parentheses' text. Check: `tests/test_core_compile_guard.py` OK again and corpus D 32/33.
+- **BUG-I2 (HIGH, parser None):** "If the sum … in the 30 minutes before this one, without this payment, is 60000 Taka or more, …" -> None (want `f.out_sum_30m`). The guard's NEG_RE already knows "without"; the parser's not-counting cue doesn't.
+- **Passing (no action):** sentence-initial "Counting this payment," / "Including this payment," / "Not counting this payment,"; "If, counting/leaving out …,"; inside the subject; after the threshold; "plus this payment"; "this payment included"; outcome-first "when, counting this payment,"; twins at all 4 positions; contradictions -> unknown; M1, M2, M4, M6.
+- **Watcher items:** W-18 (BUG-I1 is a W-18 edge case: nearest window vs own clause).
+- **Next:** re-check offline after A's fix.
