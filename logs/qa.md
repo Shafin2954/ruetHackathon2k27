@@ -8,7 +8,7 @@ Owner: teammate 3 (see `docs/TEAM.md`). **20:28 BST: teammate 3 had made no comm
 - **Live URL:** https://night-watch-sh54.onrender.com, `/health` 200 in 0.33 s at 20:26
 - **Last live replay (20:28, `--dup`):** P-03 40/40, CORE-ISO 77/77, CORE-LEDGER 116/116, CORE-ORDER 85/85, CORE-RUSH 190/190, QA-REALISTIC-RULES 101/101; duplicates identical on all; max latency 2.2 s
 - **External uptime monitor:** NOT confirmed (blocker below)
-- **Next:** live replay every ~30 min until 21:45; `docs/VIDEO_SCRIPT.md` before 21:30
+- **Next:** live replay every ~30 min until 21:45 (21:00, 21:45); refresh the ⟳ numbers in `docs/VIDEO_SCRIPT.md` at 21:45
 - **Blockers / questions for team lead:** create (or confirm) the external monitor: UptimeRobot or cron-job.org, HTTP GET `https://night-watch-sh54.onrender.com/health` every 5 min, running until 12 Dec 22:00. A human must do this (AGENTS.md §6: agents never create accounts). The built-in self-ping cannot wake a stopped instance (WATCHER.md review of 1549b3f).
 <!-- STATUS:END -->
 
@@ -32,3 +32,13 @@ Owner: teammate 3 (see `docs/TEAM.md`). **20:28 BST: teammate 3 had made no comm
 - **Deploy:** not deployed (QA files only; this push redeploys Render with the same code, W-09).
 - **Problems / open questions:** external uptime monitor unconfirmed (status block).
 - **Next:** `docs/VIDEO_SCRIPT.md`; live replay again around 21:00 and 21:45.
+
+### [20:31 BST] Video script drafted (`docs/VIDEO_SCRIPT.md`)
+- **Goal:** GUIDE.md §6b: the explanation video script from the logs (problem -> architecture -> rules -> ordering/ledger -> results).
+- **Changes:** new `docs/VIDEO_SCRIPT.md`: six sections, about 5 minutes (~800 words), two speakers (Lead = team lead, T2 = teammate 2 as worker B + QA), screen cues per section, a numbers table with the source of every number, a shot list, and the exact live replay command. Numbers marked ⟳ must be refreshed after the 21:45 live replay.
+- **Decisions:** every claim checked against the code and logs (e.g. compile order and who wins between LLM and parser from `app/compiler.py` and README; rush "exactly 10 approved" from the watcher's review; 545 corpus sentences = 355 by B + 190 by A; 49 features + 8 built-ins from `app/keywords.py`). Honest limits included (in-memory state on Render Free, combination rule is our interpretation, parser is a safety net at about 85-90% on blind wording).
+- **Spec refs:** PS §11.2, §13 (video breaks ties only).
+- **Tests:** n/a (document). Word count of the spoken lines: 807.
+- **Deploy:** not deployed (docs only).
+- **Problems / open questions:** the *Participant Guidelines* (not in the problem pack) may set a length / format / upload rule for the video: team lead please check before recording. README "AI assistants used" still has the B and QA placeholders (reported to A as R-6 in `logs/worker-b-rules.md`).
+- **Next:** live replay at 21:00; refresh ⟳ numbers at 21:45.
