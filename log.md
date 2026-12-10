@@ -6,8 +6,8 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 ## Current status
 - **Phase:** core complete + core scenario nights green; rules files handed to worker B (TEAM.md 18:48); waiting for Render key
 - **Live URL:** https://night-watch-sh54.onrender.com  (Render Free, Singapore, service `night-watch-sh54`, auto-deploy from `main`)
-- **Last replay (local):** Night 0 `checks 40/40`; CORE-LEDGER `116/116`; CORE-ORDER `69/69`; CORE-RUSH `190/190`; `--dup` identical on all
-- **Last replay (live):** watcher 18:46: Night 0 `33/40` (rules not compiled: `GEMINI_API_KEY` missing on Render)
+- **Last replay (local):** Night 0 `checks 40/40`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; `--dup` identical on all
+- **Last replay (live, 18:48):** Night 0 `checks 33/40` (seq 6 rules not compiled: `GEMINI_API_KEY` missing on Render); CORE-RUSH `checks 190/190, max latency 1108ms`
 - **Working:** validation, sessions, ordering + gap timeout, duplicates/mismatch/stale, ledger, pipeline 1-7, holds/capacity, verdicts, freeze, facts, Gemini compile
 - **Broken / missing:** live rule compile (key), fallback parser (worker B), README
 - **Next 3 steps:** 1) live replay once the key is set 2) README (architecture, run, test, AI assistants) 3) more core scenarios (verdict edge cases, 2 nights interleaved)
@@ -92,3 +92,14 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** live compile blocked on the key; until B's fallback parser lands, a Gemini outage means rules never match.
 - **Watcher items:** W-04: handled (engine uses the frozen interface; rules files are B's after B's first log commit). W-06: startup warning added; key is the team lead's action. W-05: restart risk acknowledged: any Render restart/redeploy loses in-memory nights; mitigations: no pushes after 21:55, pinger keeps the free instance awake, GC only drops nights idle > 6 h. W-03: local replays above; live after the key.
 - **Next:** README; live replay; extra core scenarios.
+
+### [18:52 BST] Sequencer fix: duplicate arriving while its original is being processed
+- **Goal:** close an idempotency hole found in review.
+- **Changes:** `app/sequencer.py`: the drain loop keeps an event in the buffer until its response is stored (was: popped before processing). Before, a duplicate that arrived while the original was still being processed (realistic for SESSION_START/RULES_UPDATE, whose compile awaits Gemini for 1-3 s) was not found in `store` or `buffer` and was queued again as a new event; it then never got its turn (request hangs to the 8 s timeout) and the gap timer could even move `next_seq` backwards. Now the duplicate finds the entry and waits on the same future. Added a guard so the gap timer never moves `next_seq` backwards. `tests/make_core_nights.py`: CORE-ORDER now sends a RULES_UPDATE twice in the same wave plus the next event (default HOLD with reason NONE -> `HOLD ["NONE"]`).
+- **Decisions:** none new.
+- **Spec refs:** PS §6 (duplicates answered exactly like the first), PS §6.2/§12 (8 s).
+- **Tests:** local `REPLAY CORE-ORDER: checks 85/85, deliveries fully correct 22/22`, CORE-LEDGER 116/116, CORE-RUSH 190/190, P-03 40/40, `--dup` identical everywhere. Live (before this push): `REPLAY P-03: checks 33/40` (key missing), `REPLAY CORE-RUSH: checks 190/190, deliveries fully correct 32/32, max latency 1108ms`.
+- **Deploy:** pushed; Render auto-deploys.
+- **Problems / open questions:** live rules wait on the team lead's `GEMINI_API_KEY` in Render.
+- **Watcher items:** W-03 (live replay pasted), W-06 (still waiting for the key).
+- **Next:** README; isolation/verdict edge-case night.

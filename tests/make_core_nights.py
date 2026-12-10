@@ -141,7 +141,14 @@ def night_ordering():
     dup = bill(5, "22:03:00"); dup["received_at"] = "2026-12-10T22:03:09+06:00"      # re-delivery: same payload
     D.append(d(dup, 200, money("DECLINE", ["CARD_TESTING"], ["R-CNT"], 9800, facts={"f.out_count_10m": 2})))
     D.append(d(bill(5, "22:03:00", amt=101), 409, {"error": "PAYLOAD_MISMATCH"}))
-    D.append(d(ev(S, 6, "SESSION_END", "22:30:00"), 200, ACK))
+    # RULES_UPDATE delivered twice at once (the copy lands while the first is compiling) + the next event
+    upd = ev(S, 6, "RULES_UPDATE", "22:04:00", rules={"version": "T-2b", "default": {"decision": "HOLD", "reason": "NONE"},
+             "rules": [{"id": "R-X", "priority": 1, "enabled": True,
+                        "text": "If the amount is 5000 Taka or more, decline it as mule activity and keep checking the rest."}]})
+    D.append(d(upd, 200, ACK, wave="ooo", block=2))
+    D.append(d(upd, 200, ACK, wave="ooo", block=2))
+    D.append(d(bill(7, "22:05:00"), 200, money("HOLD", ["NONE"], [], 9700, facts={}), wave="ooo", block=2))
+    D.append(d(ev(S, 8, "SESSION_END", "22:30:00"), 200, ACK))
     return {"night": "CORE-ORDER", "deliveries": D}
 
 

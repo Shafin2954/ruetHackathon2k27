@@ -78,8 +78,10 @@ class Sequencer:
     async def _drain(self):
         try:
             while self.next_seq in self.buffer:
-                p = self.buffer.pop(self.next_seq)
+                # keep the entry in the buffer while it is processed, so a duplicate arriving meanwhile
+                # (e.g. during a rules compile) waits on the same future instead of being queued again
                 seq = self.next_seq
+                p = self.buffer[seq]
                 try:
                     status, body = await self.night.process(p.event, p.prepared)
                 except Exception:  # noqa: BLE001  never let one event kill the night
@@ -87,6 +89,7 @@ class Sequencer:
                     status, body = 200, {"decision": "ACK", "reason_codes": ["NONE"], "matched_rules": [],
                                          "actions": []}
                 self.store[seq] = (p.fp, status, body)
+                del self.buffer[seq]
                 self.next_seq = seq + 1
                 if not p.future.done():
                     p.future.set_result((status, body))
@@ -113,6 +116,9 @@ class Sequencer:
             self._arm_timer()
             return
         first = min(self.buffer)
+        if first <= self.next_seq:      # defensive: never move backwards
+            self._kick()
+            return
         log.info("session %s: giving up seqs %s..%s", self.night.session_id, self.next_seq, first - 1)
         self.next_seq = first            # every missing seq below `first` is given up
         self._kick()
