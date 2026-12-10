@@ -1,0 +1,590 @@
+{
+ "night": "QA-REALISTIC-RULES",
+ "path": "main",
+ "note": "QA (worker B as teammate 3): round-G desk rules end to end over HTTP; expected answers worked out by hand, same as tests/test_rules_engine.py night H (every field commented there with its spec section). Covers hold capacity on a matched rule, ATO freeze from device-change/reset/beneficiary features, money-in to a frozen account, RULES_UPDATE disabling a rule, not(geo_is_home), FRAUD verdict release, an out-of-order wave (seq 5 before seq 4).",
+ "waves": [
+  {
+   "kind": "ooo",
+   "order": [
+    5,
+    4
+   ]
+  }
+ ],
+ "deliveries": [
+  {
+   "wave": "seq",
+   "event": {
+    "session_id": "S-QA-H",
+    "seq": 1,
+    "type": "SESSION_START",
+    "ts": "2026-12-10T22:30:00+06:00",
+    "received_at": "2026-12-10T22:30:00+06:00",
+    "config": {
+     "night_start": "2026-12-10T22:30:00+06:00",
+     "night_end": "2026-12-11T04:00:00+06:00",
+     "hold_capacity_per_hour": 1,
+     "gap_timeout_ms": 1500,
+     "accounts": [
+      {
+       "account_id": "A-1",
+       "customer_id": "C-1",
+       "balance": 200000
+      },
+      {
+       "account_id": "A-2",
+       "customer_id": "C-2",
+       "balance": 50000
+      }
+     ],
+     "rules": {
+      "version": "G-1",
+      "default": {
+       "decision": "APPROVE",
+       "reason": "NONE"
+      },
+      "rules": [
+       {
+        "id": "G-ATO",
+        "priority": 10,
+        "enabled": true,
+        "text": "Decline it as an account takeover, freeze the account, and don't check any further rules when all of these are true: the customer changed their device 30 minutes ago or less; the customer's password was reset 30 minutes ago or less; the payee was added as a beneficiary 30 minutes ago or less; the amount is 20000 Taka or more."
+       },
+       {
+        "id": "G-SCAM",
+        "priority": 20,
+        "enabled": true,
+        "text": "If all of these are true: either the customer is elderly or the customer is aged 60 or more; the memo contains any of these, ignoring case: \"police\", \"arrest\", \"customs\"; the amount is more than 200 percent of the customer's average monthly outgoing amount, hold it for the analysts as a social engineering scam and keep checking the rest."
+       },
+       {
+        "id": "G-NIGHT",
+        "priority": 30,
+        "enabled": true,
+        "text": "If the Dhaka clock hour when this happened is 1 or more and 4 or less, and it is not the case that the payment was made in the customer's usual city or district, decline it as an account takeover and keep checking the rest."
+       }
+      ]
+     }
+    }
+   },
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   }
+  },
+  {
+   "wave": "seq",
+   "event": {
+    "session_id": "S-QA-H",
+    "seq": 2,
+    "type": "TRANSFER",
+    "ts": "2026-12-10T23:00:00+06:00",
+    "received_at": "2026-12-10T23:00:00+06:00",
+    "customer": {
+     "id": "C-2",
+     "segment": "ELDERLY",
+     "age_band": "60+",
+     "avg_monthly_out": 10000,
+     "home_geo": "Dhaka",
+     "account_age_days": 9000,
+     "last_active_days": 2
+    },
+    "account_id": "A-2",
+    "amount": 25000,
+    "rail": "NPSB",
+    "device_id": "D-9",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-5",
+     "bank": "B",
+     "name": "N",
+     "first_seen": "2026-01-01"
+    },
+    "memo": "Police case fee"
+   },
+   "status": 200,
+   "body": {
+    "decision": "HOLD",
+    "reason_codes": [
+     "SOCIAL_ENGINEERING_SCAM"
+    ],
+    "matched_rules": [
+     "G-SCAM"
+    ],
+    "actions": [],
+    "balance_after": 25000,
+    "facts": {
+     "f.mins_since_device_change": null,
+     "f.mins_since_reset": null,
+     "counterparty.mins_since_beneficiary_add": null,
+     "txn.amount_pct_of_monthly_avg": 250,
+     "txn.hour": 23,
+     "txn.geo_is_home": true
+    }
+   }
+  },
+  {
+   "wave": "seq",
+   "event": {
+    "session_id": "S-QA-H",
+    "seq": 3,
+    "type": "TRANSFER",
+    "ts": "2026-12-10T23:20:00+06:00",
+    "received_at": "2026-12-10T23:20:00+06:00",
+    "customer": {
+     "id": "C-2",
+     "segment": "ELDERLY",
+     "age_band": "60+",
+     "avg_monthly_out": 10000,
+     "home_geo": "Dhaka",
+     "account_age_days": 9000,
+     "last_active_days": 2
+    },
+    "account_id": "A-2",
+    "amount": 21000,
+    "rail": "NPSB",
+    "device_id": "D-9",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-5",
+     "bank": "B",
+     "name": "N",
+     "first_seen": "2026-01-01"
+    },
+    "memo": "customs"
+   },
+   "status": 200,
+   "body": {
+    "decision": "APPROVE",
+    "reason_codes": [
+     "HOLD_CAPACITY_EXCEEDED"
+    ],
+    "matched_rules": [
+     "G-SCAM"
+    ],
+    "actions": [],
+    "balance_after": 4000,
+    "facts": {
+     "f.mins_since_device_change": null,
+     "f.mins_since_reset": null,
+     "counterparty.mins_since_beneficiary_add": null,
+     "txn.amount_pct_of_monthly_avg": 210,
+     "txn.hour": 23,
+     "txn.geo_is_home": true
+    }
+   }
+  },
+  {
+   "wave": "ooo",
+   "event": {
+    "session_id": "S-QA-H",
+    "seq": 5,
+    "type": "PASSWORD_RESET",
+    "ts": "2026-12-11T00:15:00+06:00",
+    "received_at": "2026-12-11T00:15:00+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Rajshahi",
+     "account_age_days": 1460,
+     "last_active_days": 1
+    },
+    "device_id": "D-9",
+    "method": "CALL_CENTER"
+   },
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   },
+   "block": 0
+  },
+  {
+   "wave": "ooo",
+   "event": {
+    "session_id": "S-QA-H",
+    "seq": 4,
+    "type": "DEVICE_CHANGE",
+    "ts": "2026-12-11T00:10:00+06:00",
+    "received_at": "2026-12-11T00:10:00+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Rajshahi",
+     "account_age_days": 1460,
+     "last_active_days": 1
+    },
+    "old_device_id": "D-1",
+    "new_device_id": "D-9"
+   },
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   },
+   "block": 0
+  },
+  {
+   "wave": "seq",
+   "event": {
+    "session_id": "S-QA-H",
+    "seq": 6,
+    "type": "BENEFICIARY_ADD",
+    "ts": "2026-12-11T00:20:00+06:00",
+    "received_at": "2026-12-11T00:20:00+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Rajshahi",
+     "account_age_days": 1460,
+     "last_active_days": 1
+    },
+    "beneficiary": {
+     "account_id": "X-77",
+     "bank": "B",
+     "name": "N"
+    }
+   },
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   }
+  },
+  {
+   "wave": "seq",
+   "event": {
+    "session_id": "S-QA-H",
+    "seq": 7,
+    "type": "TRANSFER",
+    "ts": "2026-12-11T00:30:00+06:00",
+    "received_at": "2026-12-11T00:30:00+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Rajshahi",
+     "account_age_days": 1460,
+     "last_active_days": 1
+    },
+    "account_id": "A-1",
+    "amount": 30000,
+    "rail": "NPSB",
+    "device_id": "D-9",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-77",
+     "bank": "B",
+     "name": "N",
+     "first_seen": null
+    },
+    "memo": null
+   },
+   "status": 200,
+   "body": {
+    "decision": "DECLINE",
+    "reason_codes": [
+     "ACCOUNT_TAKEOVER"
+    ],
+    "matched_rules": [
+     "G-ATO"
+    ],
+    "actions": [
+     {
+      "type": "FREEZE",
+      "account_id": "A-1"
+     }
+    ],
+    "balance_after": 200000,
+    "facts": {
+     "f.mins_since_device_change": 20,
+     "f.mins_since_reset": 15,
+     "counterparty.mins_since_beneficiary_add": 10,
+     "txn.amount_pct_of_monthly_avg": 100,
+     "txn.hour": 0,
+     "txn.geo_is_home": false
+    }
+   }
+  },
+  {
+   "wave": "seq",
+   "event": {
+    "session_id": "S-QA-H",
+    "seq": 8,
+    "type": "SALARY_CREDIT",
+    "ts": "2026-12-11T00:40:00+06:00",
+    "received_at": "2026-12-11T00:40:00+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Rajshahi",
+     "account_age_days": 1460,
+     "last_active_days": 1
+    },
+    "account_id": "A-1",
+    "amount": 10000,
+    "source": "Acme"
+   },
+   "status": 200,
+   "body": {
+    "decision": "APPROVE",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": [],
+    "balance_after": 210000,
+    "facts": {}
+   }
+  },
+  {
+   "wave": "seq",
+   "event": {
+    "session_id": "S-QA-H",
+    "seq": 9,
+    "type": "RULES_UPDATE",
+    "ts": "2026-12-11T00:45:00+06:00",
+    "received_at": "2026-12-11T00:45:00+06:00",
+    "rules": {
+     "version": "G-2",
+     "default": {
+      "decision": "APPROVE",
+      "reason": "NONE"
+     },
+     "rules": [
+      {
+       "id": "G-ATO",
+       "priority": 5,
+       "enabled": false,
+       "text": "Decline it as an account takeover, freeze the account, and don't check any further rules when all of these are true: the customer changed their device 30 minutes ago or less; the customer's password was reset 30 minutes ago or less; the payee was added as a beneficiary 30 minutes ago or less; the amount is 20000 Taka or more."
+      },
+      {
+       "id": "G-NIGHT",
+       "priority": 10,
+       "enabled": true,
+       "text": "If the Dhaka clock hour when this happened is 1 or more and 4 or less, and it is not the case that the payment was made in the customer's usual city or district, decline it as an account takeover and keep checking the rest."
+      },
+      {
+       "id": "G-SCAM",
+       "priority": 20,
+       "enabled": true,
+       "text": "If all of these are true: either the customer is elderly or the customer is aged 60 or more; the memo contains any of these, ignoring case: \"police\", \"arrest\", \"customs\"; the amount is more than 200 percent of the customer's average monthly outgoing amount, hold it for the analysts as a social engineering scam and keep checking the rest."
+      }
+     ]
+    }
+   },
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   }
+  },
+  {
+   "wave": "seq",
+   "event": {
+    "session_id": "S-QA-H",
+    "seq": 10,
+    "type": "TRANSFER",
+    "ts": "2026-12-11T01:30:00+06:00",
+    "received_at": "2026-12-11T01:30:00+06:00",
+    "customer": {
+     "id": "C-2",
+     "segment": "ELDERLY",
+     "age_band": "60+",
+     "avg_monthly_out": 10000,
+     "home_geo": "Dhaka",
+     "account_age_days": 9000,
+     "last_active_days": 2
+    },
+    "account_id": "A-2",
+    "amount": 1000,
+    "rail": "NPSB",
+    "device_id": "D-9",
+    "geo": "Chattogram",
+    "counterparty": {
+     "account_id": "X-6",
+     "bank": "B",
+     "name": "N",
+     "first_seen": "2026-01-01"
+    },
+    "memo": null
+   },
+   "status": 200,
+   "body": {
+    "decision": "DECLINE",
+    "reason_codes": [
+     "ACCOUNT_TAKEOVER"
+    ],
+    "matched_rules": [
+     "G-NIGHT"
+    ],
+    "actions": [],
+    "balance_after": 4000,
+    "facts": {
+     "txn.hour": 1,
+     "txn.geo_is_home": false,
+     "txn.amount_pct_of_monthly_avg": 10
+    }
+   }
+  },
+  {
+   "wave": "seq",
+   "event": {
+    "session_id": "S-QA-H",
+    "seq": 11,
+    "type": "ANALYST_VERDICT",
+    "ts": "2026-12-11T01:35:00+06:00",
+    "received_at": "2026-12-11T01:35:00+06:00",
+    "ref_seq": 2,
+    "verdict": "FRAUD"
+   },
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   }
+  },
+  {
+   "wave": "seq",
+   "event": {
+    "session_id": "S-QA-H",
+    "seq": 12,
+    "type": "TRANSFER",
+    "ts": "2026-12-11T01:40:00+06:00",
+    "received_at": "2026-12-11T01:40:00+06:00",
+    "customer": {
+     "id": "C-2",
+     "segment": "ELDERLY",
+     "age_band": "60+",
+     "avg_monthly_out": 10000,
+     "home_geo": "Dhaka",
+     "account_age_days": 9000,
+     "last_active_days": 2
+    },
+    "account_id": "A-2",
+    "amount": 28000,
+    "rail": "NPSB",
+    "device_id": "D-9",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-6",
+     "bank": "B",
+     "name": "N",
+     "first_seen": "2026-01-01"
+    },
+    "memo": "arrest warrant"
+   },
+   "status": 200,
+   "body": {
+    "decision": "HOLD",
+    "reason_codes": [
+     "SOCIAL_ENGINEERING_SCAM"
+    ],
+    "matched_rules": [
+     "G-SCAM"
+    ],
+    "actions": [],
+    "balance_after": 1000,
+    "facts": {
+     "txn.hour": 1,
+     "txn.geo_is_home": true,
+     "txn.amount_pct_of_monthly_avg": 280
+    }
+   }
+  },
+  {
+   "wave": "seq",
+   "event": {
+    "session_id": "S-QA-H",
+    "seq": 13,
+    "type": "TRANSFER",
+    "ts": "2026-12-11T01:50:00+06:00",
+    "received_at": "2026-12-11T01:50:00+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "avg_monthly_out": 30000,
+     "home_geo": "Rajshahi",
+     "account_age_days": 1460,
+     "last_active_days": 1
+    },
+    "account_id": "A-1",
+    "amount": 5,
+    "rail": "NPSB",
+    "device_id": "D-9",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-1",
+     "bank": "B",
+     "name": "N",
+     "first_seen": "2026-01-01"
+    },
+    "memo": null
+   },
+   "status": 200,
+   "body": {
+    "decision": "DECLINE",
+    "reason_codes": [
+     "ACCOUNT_FROZEN"
+    ],
+    "matched_rules": [],
+    "actions": [],
+    "balance_after": 210000,
+    "facts": {}
+   }
+  },
+  {
+   "wave": "seq",
+   "event": {
+    "session_id": "S-QA-H",
+    "seq": 14,
+    "type": "SESSION_END",
+    "ts": "2026-12-11T02:00:00+06:00",
+    "received_at": "2026-12-11T02:00:00+06:00"
+   },
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   }
+  }
+ ]
+}
