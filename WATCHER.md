@@ -19,3 +19,4 @@ Status: `OPEN` → worker addresses it in the log → watcher verifies → `VERI
 
 <!-- watcher appends: commit hash, what was checked, findings -->
 - `a247bc4` skeleton (A): Starlette, /health + ACK + MALFORMED_JSON. OK. Stack accepted (Starlette instead of FastAPI). W-01 still open until the live URL is in the log.
+- 18:36 ownership note: A owns all top-level `app/*.py` (A already has `validation.py`, `timeutil.py`); B may import them.

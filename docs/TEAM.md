@@ -9,12 +9,14 @@ Only the owner edits a file. If you need a change in someone else's file, ask th
 
 | Role | Who | Owns | Log file |
 |---|---|---|---|
-| **Worker A: core** | Claude session on the team lead's machine | `app/main.py`, `app/core/**` (validation, sessions, seq ordering + gap timeout, idempotency, ledger, pipeline steps 1–3 and 5–7, verdicts, freeze, hold capacity), `requirements.txt`, deploy files (`Dockerfile`/`Procfile`/`render.yaml`…), `README.md`, `tests/test_core*.py` | `log.md` (also owns the overall STATUS block) |
+| **Worker A: core** | Claude session on the team lead's machine | `app/main.py`, every `app/*.py` module and `app/core/**` (validation, sessions, seq ordering + gap timeout, idempotency, ledger, pipeline steps 1–3 and 5–7, verdicts, freeze, hold capacity), `requirements.txt`, deploy files (`Dockerfile`/`Procfile`/`render.yaml`…), `README.md`, `tests/test_core*.py` | `log.md` (also owns the overall STATUS block) |
 | **Worker B: rules** | Claude on teammate 2's machine | `app/rules/**` (English → compiled rules incl. the Gemini-based compiler + hand-written fallback, evaluator, every keyword-table fact and feature, multi-rule combination), `tests/test_rules*.py` | `logs/worker-b-rules.md` |
 | **QA / ops** | teammate 3 (human, any AI) | `tests/nights/*.json` (hand-made scenario nights with expected answers), `docs/VIDEO_SCRIPT.md` | `logs/qa.md` |
 | **Watcher** | Claude session (team lead) | `WATCHER.md`, `docs/TEAM.md`, `docs/SPEC_CHECKLIST.md`, `tools/`, `.githooks/` | n/a |
 
 Every commit must update the author's own log file (hook-enforced: `log.md` or `logs/*.md`). Same entry format as `AGENTS.md` §3.
+
+Shared helpers: worker B may **import** (never edit) A's helpers such as `app/timeutil.py` (timestamp parsing, Dhaka clock).
 
 ## Git protocol (avoid conflicts)
 
