@@ -7,11 +7,11 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Phase:** core done; rules: OpenAI gpt-5.4-mini -> Gemini flash-lite hedge -> hand-written fallback parser (now 276/276 on all corpora with no LLM); invented-keyword guard
 - **Live URL:** https://night-watch-sh54.onrender.com  (Render Free, Singapore, service `night-watch-sh54`, auto-deploy from `main`)
 - **Last replay (local, 19:24, both `RULES_LLM=off` and LLM on):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all
-- **Last replay (live, 19:12, OpenAI build):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all; max latency 2.5 s (first compile)
+- **Last replay (live, 19:26, 22b8536):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all; max latency 2.5 s (first compile)
 - **Rule corpora (276 texts):** fallback parser `276/276` (A 19/19, B 86/86, wide 171/171); LLM path (OpenAI only, no hedge) `275/276`, the one "miss" is equivalent (adds `event.type eq TRANSFER` beside `rail eq RTGS`); B's feature tests `26/26`
 - **Working:** everything in PS §5-§10 + rule compile with three layers
 - **Broken / missing:** nothing known
-- **Next 3 steps:** 1) live replay after this deploy 2) more paraphrase variety if time allows (QA/B nights) 3) feature freeze 21:30, FINAL status
+- **Next 3 steps:** 1) react to watcher review of 22b8536 2) more paraphrase variety if B/QA add texts 3) feature freeze 21:30, final live replay, FINAL status
 - **Blockers / questions for team lead:** (a) uptime pinger on `/health` every 5 min (guide given in chat): please confirm it is set; (b) optional (W-09): Render -> `night-watch-sh54` -> Settings -> Build Filters -> Ignored paths `*.md`, `logs/**`, `docs/**`, `tests/**`, `tools/**`
 <!-- STATUS:END -->
 
@@ -178,3 +178,14 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** none.
 - **Watcher items:** W-10 addressed (276/276 with LLMs off, >= 2 paraphrases per row, every operator, outcome-first); W-11 addressed (a)-(e) all fixed + the cue-word rule; W-12 addressed (275/276 on the primary path, prompt fixed for every real miss).
 - **Next:** live replay on this deploy; then more paraphrase variety from B/QA if they add texts.
+
+### [19:27 BST] Live replay of 22b8536 + README rules section
+- **Goal:** verify the parser/guard build on the live URL and bring the README in line with the code.
+- **Changes:** `README.md`: rules box lists `app/fallback_parser.py`; "Rules" design point describes the three layers (LLM with strict validation + invented-keyword guard -> hand parser that never guesses -> never-matching condition, never 422) and the text cache; Test section adds the corpus test, B's feature tests and the `RULES_LLM=off` run; AI-assistants section: worker A's agent also wrote the rules module and the wide corpus, worker B's assistant wrote corpus B and the feature tests (ownership changed at 19:00, TEAM.md).
+- **Decisions:** none new.
+- **Spec refs:** RL §1.8.
+- **Tests:** live (Render deploy `dep-dcdag7c9v7es73edcre0`, commit 22b8536, live 19:25): `REPLAY P-03: checks 40/40, deliveries fully correct 7/7, max latency 2507ms`; `REPLAY CORE-ISO: checks 77/77 ... 1324ms`; `REPLAY CORE-LEDGER: checks 116/116 ... 1777ms`; `REPLAY CORE-ORDER: checks 85/85 ... 1590ms`; `REPLAY CORE-RUSH: checks 190/190 ... 1115ms`; duplicates identical 7/7, 14/14, 19/19, 22/22, 32/32.
+- **Deploy:** 22b8536 live; this docs commit redeploys the same code.
+- **Problems / open questions:** none.
+- **Watcher items:** W-10, W-11, W-12 (see 19:25 entry) now also verified live by this replay.
+- **Next:** watcher review; feature freeze 21:30.
