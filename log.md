@@ -4,14 +4,14 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** engine v1 (validation, ordering, idempotency, ledger, pipeline, features, LLM rule compiler) pushed; Render redeploying
+- **Phase:** core complete + core scenario nights green; rules files handed to worker B (TEAM.md 18:48); waiting for Render key
 - **Live URL:** https://night-watch-sh54.onrender.com  (Render Free, Singapore, service `night-watch-sh54`, auto-deploy from `main`)
-- **Last replay (local):** Night 0 `checks 40/40, deliveries fully correct 7/7` (+ `--dup`: duplicates identical 7/7)
-- **Last replay (live):** skeleton only so far (`/health` 200 in 1.2 s); engine replay after this deploy
-- **Working:** everything in PS §5-§10 except the hand-written fallback parser
-- **Broken / missing:** hand-written fallback parser; scenario nights in `tests/nights/`; README
-- **Next 3 steps:** 1) live replay after deploy 2) scenario nights (ooo, drops, dup, invalid, rush, verdicts, freeze, capacity) 3) fallback parser
-- **Blockers / questions for team lead:** (a) add env var `GEMINI_API_KEY` in the Render dashboard (Environment tab of `night-watch-sh54`) with the FULL key: your local `.env` value is missing the leading `AQ.` (the code re-adds it, but please fix both); (b) create a free UptimeRobot / cron-job.org monitor: GET `https://night-watch-sh54.onrender.com/health` every 5 min, keep it running until 12 Dec 22:00 (Render Free sleeps after 15 min idle)
+- **Last replay (local):** Night 0 `checks 40/40`; CORE-LEDGER `116/116`; CORE-ORDER `69/69`; CORE-RUSH `190/190`; `--dup` identical on all
+- **Last replay (live):** watcher 18:46: Night 0 `33/40` (rules not compiled: `GEMINI_API_KEY` missing on Render)
+- **Working:** validation, sessions, ordering + gap timeout, duplicates/mismatch/stale, ledger, pipeline 1-7, holds/capacity, verdicts, freeze, facts, Gemini compile
+- **Broken / missing:** live rule compile (key), fallback parser (worker B), README
+- **Next 3 steps:** 1) live replay once the key is set 2) README (architecture, run, test, AI assistants) 3) more core scenarios (verdict edge cases, 2 nights interleaved)
+- **Blockers / questions for team lead:** (a) Render dashboard -> `night-watch-sh54` -> Environment: add `GEMINI_API_KEY` = the FULL key (starts with `AQ.`; the local `.env` copy lacks it); (b) UptimeRobot / cron-job.org monitor on `https://night-watch-sh54.onrender.com/health` every 5 min until 12 Dec 22:00
 <!-- STATUS:END -->
 
 ---
@@ -72,3 +72,23 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** Render needs `GEMINI_API_KEY` set by the team lead, otherwise every rule falls back (hand parser not written yet -> rule never matches).
 - **Watcher items:** W-01: live URL recorded (`/health` 200). W-02: decided above (strictest wins), switchable in `evaluator.combine()`. W-03: local replay pasted above; live replay after this deploy.
 - **Next:** live replay; scenario nights; hand-written fallback parser.
+
+### [18:50 BST] Core scenario nights, compile prefetch, team split handled
+- **Goal:** prove the core (ordering, idempotency, validation, ledger, holds, verdicts, freeze, rush) with hand-computed nights; adapt to the team split (W-04).
+- **Changes:**
+  - `app/engine.py`: rules reached only through the frozen interface of `docs/TEAM.md` (`compiler.compile_ruleset`, `evaluator.run_rules`/`facts_read`, `features.FactContext`/`HistItem`, `keywords.GRADED_FACTS`). New `Night.prepare(ev)`: SESSION_START / RULES_UPDATE start compiling the moment they arrive (before their seq's turn); `process()` awaits that task at the turn. Explanation text now says when capacity turned HOLD into APPROVE and when the account was frozen.
+  - `app/sequencer.py`: `Pending.prepared` carries the prefetch task into `process()`.
+  - `app/main.py`: W-06 startup log line (`GEMINI_API_KEY is NOT set ...`) when the key is missing.
+  - `tests/make_core_nights.py` (new, A-owned) generates `tests/core_nights/*.json` (A-owned; `tests/nights/` stays QA's):
+    - `ledger_holds_verdicts_freeze.json`: credit, approve, HOLD (reserves), capacity 1/hour -> `HOLD_CAPACITY_EXCEEDED` (matched_rules kept), FRAUD verdict releases + marks payee -> `counterparty.confirmed_fraud` true -> DECLINE, INSUFFICIENT_FUNDS, DECLINE+freeze -> FREEZE action, money-in still credited while frozen, ACCOUNT_FROZEN, INTERNAL approve credits receiver, next Dhaka hour has fresh capacity, LEGIT captures + credits INTERNAL receiver, repeated verdict no effect, disabled rule skipped, ooo wave (5 before 4).
+    - `ordering_gap_dup_validation.json`: MALFORMED_JSON (bad text, JSON array), INVALID_FIELD (amount -5, amount `true`, bad ts), MISSING_FIELD (absent field, nested null), UNKNOWN_TYPE, UNKNOWN_ACCOUNT, UNKNOWN_SESSION, all with seq 3 and none taking the turn; dropped seq 3 -> seq 4 answered after the 1500 ms gap timeout; feature counts exclude the given-up seq; late copy of 3 after 4 s -> STALE_SEQ; duplicate -> identical; duplicate with another `received_at` -> identical; different amount -> PAYLOAD_MISMATCH.
+    - `rush_30_one_account.json`: 30 concurrent CARD_TXN of 1000 on a 10000 account, delivered newest-first in one wave: exactly seqs 2-11 approved (balance 9000..0), 12-31 INSUFFICIENT_FUNDS.
+  - Removed my interim `app/rules_a.py` adapter (never committed): the 18:48 revision made B take over my existing rules files, so the engine calls them directly.
+- **Decisions:** expected bodies are computed by hand from PS §10 (comments in the generator), not copied from the server. Kept "never 422" (RL §1.8: the expected answer is always the ACK) as recorded in TEAM.md.
+- **Spec refs:** PS §6, §6.2, §8.4, §10.1-§10.5; RL §1.6, §1.8.
+- **Tests:** `python tools/replay_night.py --base http://127.0.0.1:8014 tests/core_nights/*.json problem/Night_Watch_Night_0.json --dup` ->
+  `REPLAY CORE-LEDGER: checks 116/116, deliveries fully correct 19/19`, `REPLAY CORE-ORDER: checks 69/69, deliveries fully correct 19/19`, `REPLAY CORE-RUSH: checks 190/190, deliveries fully correct 32/32, max latency 885ms`, `REPLAY P-03: checks 40/40, deliveries fully correct 7/7`; duplicates identical on every night.
+- **Deploy:** this push redeploys Render; live replay depends on the team lead setting `GEMINI_API_KEY` (W-06).
+- **Problems / open questions:** live compile blocked on the key; until B's fallback parser lands, a Gemini outage means rules never match.
+- **Watcher items:** W-04: handled (engine uses the frozen interface; rules files are B's after B's first log commit). W-06: startup warning added; key is the team lead's action. W-05: restart risk acknowledged: any Render restart/redeploy loses in-memory nights; mitigations: no pushes after 21:55, pinger keeps the free instance awake, GC only drops nights idle > 6 h. W-03: local replays above; live after the key.
+- **Next:** README; live replay; extra core scenarios.

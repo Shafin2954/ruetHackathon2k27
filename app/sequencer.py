@@ -29,10 +29,11 @@ def fingerprint(ev):
 
 
 class Pending:
-    __slots__ = ("event", "fp", "future", "arrived")
+    __slots__ = ("event", "fp", "future", "arrived", "prepared")
 
-    def __init__(self, event, fp, future, arrived):
+    def __init__(self, event, fp, future, arrived, prepared=None):
         self.event, self.fp, self.future, self.arrived = event, fp, future, arrived
+        self.prepared = prepared      # e.g. the rules compile task started at arrival
 
 
 class Sequencer:
@@ -60,7 +61,7 @@ class Sequencer:
         if seq < self.next_seq:
             return STALE
         loop = asyncio.get_running_loop()
-        p = Pending(ev, fp, loop.create_future(), loop.time())
+        p = Pending(ev, fp, loop.create_future(), loop.time(), self.night.prepare(ev))
         self.buffer[seq] = p
         self._kick()
         return await asyncio.shield(p.future)
@@ -80,7 +81,7 @@ class Sequencer:
                 p = self.buffer.pop(self.next_seq)
                 seq = self.next_seq
                 try:
-                    status, body = await self.night.process(p.event)
+                    status, body = await self.night.process(p.event, p.prepared)
                 except Exception:  # noqa: BLE001  never let one event kill the night
                     log.exception("processing failed seq=%s", seq)
                     status, body = 200, {"decision": "ACK", "reason_codes": ["NONE"], "matched_rules": [],

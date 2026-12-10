@@ -8,6 +8,7 @@ One process, one event loop: all state is in memory in `SESSIONS`.
 """
 import json
 import logging
+import os
 import time
 
 from starlette.applications import Starlette
@@ -15,13 +16,18 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from . import compiler
 from .engine import Night
 from .sequencer import Sequencer
 from .validation import MONEY, validate
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 log = logging.getLogger("nightwatch")
+
+if not os.environ.get("GEMINI_API_KEY") and not os.path.exists(os.path.join(os.path.dirname(__file__), "..", ".env")):
+    # W-06: without the key every rule text falls back to the hand-written parser (or never matches)
+    log.warning("GEMINI_API_KEY is NOT set: rule texts cannot be compiled by Gemini; fallback parser only")
+else:
+    log.info("GEMINI_API_KEY present")
 
 SESSIONS = {}                 # session_id -> Sequencer (seq.night is the Night)
 SESSION_IDLE_GC_S = 6 * 3600
@@ -75,11 +81,6 @@ async def decide(request: Request):
         if t_type == "TRANSFER" and ev.get("rail") == "INTERNAL" \
                 and not night.known_account(ev["counterparty"].get("account_id")):
             return err("UNKNOWN_ACCOUNT")
-
-    if t_type == "RULES_UPDATE":
-        compiler.prefetch(ev["rules"])          # start compiling now, before this seq's turn
-    elif t_type == "SESSION_START":
-        compiler.prefetch(ev["config"]["rules"])
 
     status, body = await q.submit(ev)
     return JSONResponse(body, status_code=status)
