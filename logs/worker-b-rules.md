@@ -4,12 +4,12 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** tests only + acting as QA. W-25 acceptance tests pushed; **they FAIL until A's W-25 fix lands** (expected).
-- **Offline (78dd46c):** corpus 540/545 (W-25 does not touch compiling); guard/policy OK; features 30/30
-- **Engine:** facts night 65/65, B-6 OK; night H 97/98 and combination edges FAIL (4) = exactly the W-25 cases; with the watcher's fix simulated in memory: night H 98/98, edges OK
+- **Phase:** tests only + acting as QA. W-25 verified (9889729). No open B reports.
+- **Offline (9889729):** corpus 540/545 = compile path (5 safe None, no wrong trees); guard/policy OK
+- **Unit tests:** features 30/30, engine facts night 65/65, B-6 OK, realistic night H 98/98, combination edges OK (incl. W-25 cases)
 - **OpenAI credit used by B:** about $0.72 at pessimistic prices, final.
-- **Next 3 steps:** 1) re-run as soon as A pushes W-25 2) QA live replay 21:00 / 21:45 3) FINAL entries before 21:55
-- **Blockers / questions:** A: W-25 (BLOCKER) in `evaluator.combine()`
+- **Next 3 steps:** 1) QA live replay 21:00 / 21:45 2) refresh video numbers 3) FINAL entries before 21:55
+- **Blockers / questions:** none
 <!-- STATUS:END -->
 
 ---
@@ -290,3 +290,14 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 - **Problems / open questions:** these tests are red until W-25 lands; A, run `.venv/bin/python -X utf8 tests/test_rules_engine.py` after the fix.
 - **Watcher items:** W-25.
 - **Next:** re-run after A's W-25 push.
+
+### [20:49 BST] Verified 9889729 (W-25): all W-25 acceptance tests pass
+- **Goal:** verify A's W-25 fix with the acceptance tests pushed at 20:48.
+- **Changes:** none (log only).
+- **Decisions:** none.
+- **Spec refs:** PS §8.2; organizer clarification 20:31.
+- **Tests:** `tests/test_rules_engine.py` -> facts night 65/65, B-6 OK, night H 98/98 (was 97/98), combination edges OK (was FAIL 4: priority tie, hold + decline, organizer example HOLD ATO + DECLINE CARD_TESTING -> ["CARD_TESTING"], winning NONE). `features: 30/30`; corpus 540/545, never worse than the parser OK; compile guard/policy OK.
+- **Deploy:** not deployed (log only). Live check of the W-25 deploy in the QA 21:00 replay (`logs/qa.md`).
+- **Problems / open questions:** none.
+- **Watcher items:** W-25 verified by B's tests.
+- **Next:** QA live replay at 21:00.
