@@ -263,17 +263,20 @@ async def _llm_hedged(text, deadline, outcome, errors):
 async def _compile_text(text, deadline):
     outcome = extract_outcome(text)
     errors = []
+    if os.environ.get("RULES_LLM", "on") != "off":      # RULES_LLM=off: test the fallback parser alone
+        try:
+            res = await _llm_hedged(text, deadline, outcome, errors)
+            if res is not None:
+                return res
+        except Exception as e:  # noqa: BLE001
+            errors.append("llm: %s" % e)
     try:
-        res = await _llm_hedged(text, deadline, outcome, errors)
-        if res is not None:
-            return res
-    except Exception as e:  # noqa: BLE001
-        errors.append("llm: %s" % e)
-    try:
-        from .handparser import parse_rule
+        from .fallback_parser import parse_rule
         res = parse_rule(text)
         if res is not None:
+            res["when"] = check_cond(res["when"])
             res["source"] = "hand"
+            log.warning("compiled by the fallback parser: %r", text[:120])
             return res
     except Exception as e:  # noqa: BLE001
         errors.append("hand: %s" % e)

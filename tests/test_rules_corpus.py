@@ -1,0 +1,56 @@
+"""Rule-text corpus check (no server). Owner: rules (A until B takes over).
+
+  python -X utf8 tests/test_rules_corpus.py            # fallback parser only (offline, deterministic)
+  python -X utf8 tests/test_rules_corpus.py --llm      # full compile path (LLM first), needs keys in .env
+
+Compares the compiled condition with the expected tree (exact JSON); entries whose expected tree uses an
+unknown.* fact or is null are checked for outcome only (any unknown name is equally "missing").
+"""
+import asyncio
+import json
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from app import compiler  # noqa: E402
+from app.fallback_parser import parse_rule  # noqa: E402
+
+CORPUS = json.load(open(os.path.join(os.path.dirname(__file__), "rules_corpus.json"), encoding="utf-8"))
+norm = lambda c: json.dumps(c, sort_keys=True, ensure_ascii=False)  # noqa: E731
+
+
+def check(item, res):
+    if res is None:
+        return False
+    th = res["then"]
+    if (th["decision"], th["reason"], th["freeze"], res["stop"]) != (item["decision"], item["reason"], item["freeze"], item["stop"]):
+        return False
+    if item["when"] is None or "unknown." in norm(item["when"]):
+        return True
+    return norm(res["when"]) == norm(item["when"])
+
+
+async def run_llm():
+    t0 = time.time()
+    res = await asyncio.gather(*(compiler._compile_text(i["text"], time.monotonic() + 8) for i in CORPUS))
+    return res, time.time() - t0
+
+
+def main():
+    if "--llm" in sys.argv:
+        res, dt = asyncio.run(run_llm())
+    else:
+        res, dt = [parse_rule(i["text"]) for i in CORPUS], 0.0
+    ok = 0
+    for i, r in zip(CORPUS, res):
+        good = check(i, r)
+        ok += good
+        if not good:
+            print("MISS:", i["text"][:100])
+            print("   got:", norm(r["when"]) if r else None)
+    print("corpus: %d/%d %s (%.1fs)" % (ok, len(CORPUS), "llm" if "--llm" in sys.argv else "fallback", dt))
+
+
+if __name__ == "__main__":
+    main()

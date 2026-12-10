@@ -4,13 +4,13 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** core done; rules compile switched to OpenAI (Gemini key is free tier); A keeps the rules files (B not started by 19:00, TEAM.md); next: hand-written fallback parser
+- **Phase:** core done; rules: OpenAI gpt-5.4-mini -> Gemini flash-lite -> hand-written fallback parser; A keeps the rules files (B not started by 19:00, TEAM.md)
 - **Live URL:** https://night-watch-sh54.onrender.com  (Render Free, Singapore, service `night-watch-sh54`, auto-deploy from `main`)
 - **Last replay (local, 19:00):** Night 0 `checks 40/40`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; CORE-ISO `77/77`; `--dup` identical on all
 - **Last replay (live, 18:52, Gemini build):** Night 0 `40/40`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; CORE-ISO `77/77`; dup identical on all
 - **Working:** everything in PS §5-§10 + LLM rule compile (OpenAI primary)
-- **Broken / missing:** hand-written fallback parser (needed when the LLMs fail or run out of quota)
-- **Next 3 steps:** 1) live replay after the team lead adds `OPENAI_API_KEY` on Render 2) `app/fallback_parser.py` 3) rule corpus tests
+- **Broken / missing:** nothing known; fallback parser covers the desk's standard phrasings (17/19 corpus, all nights)
+- **Next 3 steps:** 1) live replay after the team lead adds `OPENAI_API_KEY` on Render 2) widen the corpus (more paraphrases per keyword) 3) final checks + FINAL status
 - **Blockers / questions for team lead:** (a) Render -> `night-watch-sh54` -> Environment: add `OPENAI_API_KEY` (same as your `.env`); (b) uptime pinger on `/health` every 5 min (guide given in chat)
 <!-- STATUS:END -->
 
@@ -128,3 +128,17 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** fallback parser still missing; Gemini quota resets in ~19 h.
 - **Watcher items:** W-06: keys are now in the team lead's hands (OpenAI on Render); fallback parser is next (A, since B is absent). W-03: replays above.
 - **Next:** fallback parser.
+
+### [19:12 BST] Hand-written fallback parser (W-06)
+- **Goal:** rules must still compile when both LLMs fail (outage, quota, timeout); W-06 / TEAM.md priority 1.
+- **Changes:**
+  - `app/fallback_parser.py` (new): deterministic English -> condition tree for the desk's conventions (RL §1.7). Steps: mask quoted values (kept exactly, Bangla included), drop the "(transfers, MFS cash-outs, card payments or bill payments)" parenthetical, read the outcome with `compiler.extract_outcome()` and cut the outcome phrases out; protect phrases whose "or"/"," are not connectors ("X or more", "X or less", "missing or null", ", counting this one,"); tokenize into connectors (`it is not the case that`, `both`, `either`, `and`, `or`, `,`/`;`, `all of these:` / `three things come together:`, `any one of these:`, `and on top of both of those`) and leaf phrases; recursive descent (`both A and B` -> all, `either A or B` -> any, `not` binds to the next item, intro lists take the rest, top level all/any by its connectors, a bare and/or mix is rejected). Each leaf -> (fact, op, value): comparator by the fixed convention words (gte/lte/gt/lt/neq/in/not_in/contains_any/is_missing/eq; "the number N" / "the string ..." typed values; plain-word enums like "elderly", "sent by RTGS", "aged 60 or more" = "60+"), fact by keyword cues + window minutes + "counting this one" (e.g. failed logins + 45 min -> `f.failed_logins_45m`; outgoing payments count 10 min -> `f.out_count_10m`; different sending accounts to the same payee 15 min -> `f.senders_15m`). Windows the table does not define and unrecognised concepts become `unknown.*` (always missing, RL §1.6 item 5).
+  - `app/compiler.py`: parser result is validated with `check_cond`, logged as `compiled by the fallback parser`; `RULES_LLM=off` env switch skips the LLMs (for testing the parser alone).
+  - `tests/rules_corpus.json` (19 texts with expected trees: my 16 paraphrases + the 3 Night 0 texts) and `tests/test_rules_corpus.py` (`--llm` for the full path).
+- **Decisions:** order is LLM (OpenAI) -> LLM (Gemini) -> parser, because the LLMs are more general (16/16 on the corpus) and the parser is strict; the parser only has to be right on the standard phrasings. A rule the parser cannot read fully still never matches (never worse than before).
+- **Spec refs:** RL §1.3, §1.4, §1.6 item 5, §1.7, §1.8.
+- **Tests:** `python -X utf8 tests/test_rules_corpus.py` -> `corpus: 17/19 fallback` (the 2 misses use non-convention wording: "hour 0 or later", and a list mixing a feature with an empty-list leaf). Server with `RULES_LLM=off` (parser only): `REPLAY P-03: checks 40/40`, `CORE-ISO 77/77`, `CORE-LEDGER 116/116`, `CORE-ORDER 85/85`, `CORE-RUSH 190/190`. Same nights with the LLM path: all 100%.
+- **Deploy:** pushed (auto-deploy).
+- **Problems / open questions:** live still needs `OPENAI_API_KEY` on Render; until then live compiles go Gemini free quota (exhausted today) -> parser.
+- **Watcher items:** W-06: fallback parser in place (parser-only run passes Night 0 40/40).
+- **Next:** live replay; wider corpus.
