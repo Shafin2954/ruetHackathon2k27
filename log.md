@@ -13,7 +13,7 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Broken / missing:** nothing known
 - **Work for worker B:** `logs/tasks-for-worker-b.md` (now B-8: second blind set on today's changes); B reports bugs in `logs/worker-b-rules.md` under "Bugs for worker A"
 - **Next 3 steps:** 1) fix whatever B (B-8 blind set) / QA / watcher report 2) feature freeze 21:30 3) final live replay, FINAL status by 21:50
-- **Blockers / questions for team lead:** (a) external uptime pinger on `/health` every 5 min (guide given in chat): please confirm it is set (the service now also pings itself every 3 min, see 19:50 entry, but an external monitor is the real guarantee); (b) optional (W-09): Render -> `night-watch-sh54` -> Settings -> Build Filters -> Ignored paths `*.md`, `logs/**`, `docs/**`, `tests/**`, `tools/**` (c) README "AI assistants used": confirm whether teammate 3 used any AI assistant (line added only on your word); README "Team" section is still "_TBD by the team lead._": please give the member names
+- **Blockers / questions for team lead:** (a) external uptime pinger on `/health` every 5 min (guide given in chat): please confirm it is set (the service now also pings itself every 3 min, see 19:50 entry, but an external monitor is the real guarantee); (b) optional (W-09): Render -> `night-watch-sh54` -> Settings -> Build Filters -> Ignored paths `*.md`, `logs/**`, `docs/**`, `tests/**`, `tools/**` (c) README "Team" section is still "_TBD by the team lead._": please give the member names
 <!-- STATUS:END -->
 
 ---
@@ -364,4 +364,15 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Deploy:** 7878fe2 live.
 - **Problems / open questions:** none.
 - **Watcher items:** W-23, W-24 live.
+- **Next:** check-ins 20:53 / 21:17; FINAL by 21:50.
+
+### [20:40 BST] W-24: teammate 3 in "AI assistants used"
+- **Goal:** W-24: the team lead confirmed (via the watcher) that teammate 3 used no AI assistant.
+- **Changes:** `README.md` "AI assistants used": added "Teammate 3: no AI assistant used." Teammate 2 (worker B + QA: Claude Code, Anthropic, Claude Opus 5.5; OpenAI `gpt-5.4-mini` for the corpus measurement runs) was already listed in 7878fe2. No placeholder left in that section. Status block: blocker (c) now only the "Team" section names.
+- **Decisions:** none.
+- **Spec refs:** AGENTS.md §0.8.
+- **Tests:** docs only; no code changed since 7878fe2 (live 100% at 20:34).
+- **Deploy:** auto-deploy (same code as 7878fe2).
+- **Problems / open questions:** team lead: names for the README "Team" section.
+- **Watcher items:** W-24 complete.
 - **Next:** check-ins 20:53 / 21:17; FINAL by 21:50.
