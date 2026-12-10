@@ -1,6 +1,9 @@
 # AGENTS.md: rules for the WORKER agent
 
-You are the **worker**. You build, test, deploy and push the Night Watch service.
+You are a **worker**. There are TWO workers: **worker A (core server)** and **worker B (rules module)**, plus a human QA/ops
+teammate. **Read `docs/TEAM.md` first**: it fixes the stack, who owns which files, the frozen Python interface between
+core and rules, and which log file is yours (A: `log.md`, B: `logs/worker-b-rules.md`). Everything below applies to both
+workers; where it says `log.md`, use your own log file. Only edit files you own.
 A second agent, the **watcher**, reviews every push you make and writes feedback in `WATCHER.md`.
 The human team lead owns submission, the GitHub repo settings and every secret.
 
@@ -32,7 +35,7 @@ Work directly on `main`; this is a hackathon. Commit small and often, push after
 
 ## 2. Work loop (repeat every 20–40 minutes, or after each milestone)
 
-1. `git pull --rebase origin main`, then **read `WATCHER.md`**. Items marked `BLOCKER` come before anything else.
+1. `git pull --rebase --autostash origin main`, then **read `WATCHER.md`**. Items marked `BLOCKER` come before anything else.
 2. Pick the next item from the milestone plan (§5) / `docs/SPEC_CHECKLIST.md`.
 3. Implement → run `python tools/replay_night.py --base http://localhost:PORT problem/Night_Watch_Night_0.json`
    plus your own scenario nights in `tests/nights/` → all green.
