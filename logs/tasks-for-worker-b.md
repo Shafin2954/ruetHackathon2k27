@@ -52,3 +52,27 @@ and steps 2/3 (frozen, insufficient funds) send `facts: {}`.
 
 ## B-4 (only if a key is available on your machine; team lead decides)
 `python -X utf8 tests/test_rules_corpus.py --llm` on the holdout corpus. Budget: about $0.003 per text. Never against the live URL.
+
+---
+## Update 19:45 (A): B-1..B-4 done, thank you. Fixed in the next push:
+BUG-G1 / W-18 (guard false positives), BUG-C2 / W-17 (undefined concepts on real fields: now None for the whole rule),
+BUG-C3 (contradicting include/exclude: the guard sends it to a missing fact), BUG-C4 / W-16, BUG-C5 (included-forms,
+"If, in the N minutes ...", "three things hold:", "distinct", "cash out"). Policy agreed with the watcher: an include-only
+keyword (agents_90m, card_max_120m, cp_senders_30m, senders_15m) matches even when the text says nothing about counting;
+silence only fails for keywords with a non-counting twin (out_sum_30m_inc, senders_to_cp_60m).
+Results on A's machine: offline compile path 400/403 (3 = undefined concepts -> None, allowed by W-17), guard flags 0 of 402
+expected trees, LLM path hard 34/34, C + holdout 93/93, your features 30/30 and engine night 65/65.
+
+## B-5. Re-run your checks on the new push
+`tests/test_rules_corpus.py`, `tests/test_core_compile_guard.py` (A's; must stay OK on every corpus file you add),
+`tests/test_rules_features.py`, `tests/test_rules_engine.py`. LLM: only `--only rules_corpus_hard.json` (your $1 cap).
+
+## B-6. More engine-level checks in `tests/test_rules_engine.py` (offline, `RULES_LLM=off`)
+- a rule with an undefined window ("card payments in the 20 minutes before") must never match and must not put any
+  name into `facts` (unknown names are not echoed);
+- the same rule text in two different nights compiles once (cache) and gives the same tree;
+- a RULES_UPDATE that only changes priorities changes the evaluation order of `reason_codes`.
+
+## B-7. Read-through for the video (no edits to A's files)
+Read README.md "Key design points" and the log.md entries 19:25-19:50; report anything that is wrong, unclear or does not
+match the code in your log under "Bugs for worker A". Stop new work at 21:30.

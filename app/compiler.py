@@ -72,10 +72,12 @@ _REASON_PHRASES = [
 def extract_outcome(text):
     """Return dict with decision/reason/freeze/stop, each None if not found unambiguously."""
     t = _QUOTED.sub(" ", text).lower().replace("’", "'")
-    dec = set()
-    for w, d in (("approve", "APPROVE"), ("hold", "HOLD"), ("decline", "DECLINE")):
-        if re.search(r"\b%s\b" % w, t):
-            dec.add(d)
+    words = (("approve", "APPROVE"), ("hold", "HOLD"), ("decline", "DECLINE"))
+    # the desk's outcome form is "approve it / hold it / decline it" (RL §1.7); "three things hold:" is not an outcome
+    dec = {d for w, d in words if re.search(r"\b%s\s+(?:it|this(?: one)?|the (?:payment|transfer|event))\b" % w, t)}
+    if len(dec) != 1:
+        loose = re.sub(r"\b(?:things|these|conditions|both|all|they|that|which)\s+(?:all\s+|both\s+)?hold\b|\bholds?\s*:", " ", t)
+        dec = {d for w, d in words if re.search(r"\b%s\b" % w, loose)}
     reasons = {code for p, code in _REASON_PHRASES if re.search(r"\b" + p + r"\b", t)}
     stop_true = bool(re.search(r"(don'?t|do not|never)\s+check\s+any\s+(further|more|other)\s+rules?", t))
     stop_false = bool(re.search(r"keep\s+checking\s+the\s+rest", t))
@@ -308,31 +310,59 @@ def _inc_said(ctx):
     return None
 
 
+def _phrases_by_window(t):
+    """Every "N minutes" mention and, for each, what the include-current phrases assigned to it say.
+    Each counting / not-counting phrase belongs to the NEAREST window mention (ties go to the window before it), so
+    "If, counting this one, ... in the 90 minutes before" and "... in the 90 minutes before this event, counting this one,
+    is 3 or more, and ... in the 10 minutes before this one" are both read right."""
+    wins = [(m.start(), m.end(), int(m.group(1))) for m in re.finditer(r"\b(\d+) minutes?\b", t)]
+    negs = [(m.start(), m.end(), False) for m in NEG_RE.finditer(t)]
+    phrases = list(negs)
+    for m in INC_RE.finditer(t):
+        if not any(a <= m.start() < b + 2 for a, b, _ in negs):     # "not counting this one" is a negation only
+            phrases.append((m.start(), m.end(), True))
+    said = {}
+    for a, b, val in phrases:
+        best = None
+        for i, (ws, we, _) in enumerate(wins):
+            d = (a - we) if a >= we else (ws - b) + 0.5
+            if best is None or d < best[0]:
+                best = (d, i)
+        if best is not None:
+            said[best[1]] = val if best[1] not in said else (said[best[1]] and val)   # a negation wins
+    return wins, said
+
+
 def _window_mismatch(text, c):
     """Windowed f.* leaves whose window or include-current flag does not match the text."""
-    t = re.sub(r"\s+", " ", text.lower().replace("’", "'"))
+    t = re.sub(r"\([^)]*\)", " ", text.lower().replace("’", "'"))      # the outgoing-kinds list
+    t = re.sub(r"\s+", " ", t)
+    wins, said = _phrases_by_window(t)
     bad = set()
     for f in _leaf_facts(c):
         spec = FEATURES.get(f)
         if not spec or not spec["window"]:
             continue
-        ok = False
-        for m in re.finditer(r"\b%d minutes?\b" % spec["window"], t):
-            rest = t[m.end():]
-            cut = re.search(r"\b\d+ minutes?\b|;|\.(?:\s|$)", rest)
-            post = rest[:cut.start() if cut else 200][:200]
-            said = _inc_said(post)
-            if said is None:                                 # look back to the start of this clause only
-                pre = t[:m.start()]
-                cuts = [pre.rfind(x) for x in (";", ":", ". ", " and ", " or ", "either ", "both ", "minutes before")]
-                pre = pre[max(cuts) + 1:] if max(cuts) >= 0 else pre
-                said = _inc_said(pre[-200:])
-            if bool(said) == spec["inc"]:
-                ok = True
-                break
-        if not ok:
+        if not any(n == spec["window"] and _inc_ok(f, spec, said.get(i)) for i, (_, _, n) in enumerate(wins)):
             bad.add(f)
     return bad
+
+
+def _sig(spec):
+    return (spec["types"], spec["key"], spec["agg"], spec["window"])
+
+
+# keywords that count the current event AND have a twin with the same window that does not (out_sum_30m_inc,
+# senders_to_cp_60m): only these need "counting this one" said; an include-only keyword (agents_90m, card_max_120m,
+# cp_senders_30m, senders_15m) is the only keyword that fits even when the text says nothing about it.
+_HAS_EXCL_TWIN = {f for f, sp in FEATURES.items()
+                  if sp["inc"] and any(_sig(o) == _sig(sp) and not o["inc"] for o in FEATURES.values())}
+
+
+def _inc_ok(f, spec, said):
+    if said is None:                                 # the text says nothing about the current event
+        return not spec["inc"] or f not in _HAS_EXCL_TWIN
+    return said == spec["inc"]
 
 
 def _leaf_facts(c):
