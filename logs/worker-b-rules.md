@@ -225,3 +225,22 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 - **Problems / open questions:** none.
 - **Watcher items:** none.
 - **Next:** re-check after any further push; reports only from 21:30.
+
+### [20:17 BST] Summary of worker B's work, for the video script
+- **Goal:** one place QA can read instead of every entry (GUIDE.md §5: the video is made from the logs).
+- **Role:** worker B joined 19:10; by TEAM.md (19:02) worker A kept every `app/` rules file, so B worked as an independent tester of the rules module (the 32 marks for facts/features + rule engine): B wrote tests, found bugs, A fixed them, B verified each fix.
+- **What B built (all in `tests/`):**
+  - 8 rule-text corpora, **329 English rules** with the exact expected compiled tree, written from the Rule Language PDF only: B 86 (every keyword and operator), hard 36 (traps where a model "helps": undefined windows, reason vs condition, typed values, injection-looking quoted text), held-out 47 + C 46 + F 42 + G 19 (blind: written without reading the parser, to measure unseen wording), D 33 + E 20 ("counting this payment" at every position in the sentence).
+  - `test_rules_features.py`: 30 tests, one or more per keyword-table row (window edges, "counts the current event" flags, missing vs 0, distinct-by-type, Dhaka midnight, exact big integers).
+  - `test_rules_engine.py`: three offline nights through the real engine: the `facts` night (65 checks), B-6 checks (undefined window, compile cache, priority swap), realistic night H with round-G rules (84 checks).
+  - `test_rules_corpus.py` additions: strict check for undefined concepts, compile-path scoring ("never worse than the parser"), and a credit guard for LLM runs that prints real token cost.
+- **What the tests found (all fixed by A, all verified by B):** the parser built WRONG rules (worse than none: under "it is not the case that" a wrong rule turns always-true): "transfers or MFS cash-outs" and "city or district" split on "or", "not counting this one" read as counting, undefined concepts mapped onto real fields (merchant "rating" -> merchant id), "paid out … Taka" read as a count; the LLM snapped undefined windows to real ones (20-minute card count -> 30-minute keyword, 4 of 4 runs), which led to A's window guard (W-15); that guard then rejected correct rules when "counting this payment" came before the window or between two windows (BUG-G1, BUG-I1), fixed with clause-scoped matching (W-18, W-21).
+- **Numbers to quote (offline unless marked):** all corpora 515/519 on the path the server runs with the AI down (4 left are safe "can't read" cases); blind realistic rules (G) 19/19; blind single phrasings (F) 38/42 parser vs 61/61 LLM on F+G (A's run); held-out 47/47 LLM; features 30/30; engine nights 65/65 and 84/84.
+- **Decisions B's data drove:** keep the LLM first and the parser as the safety net (blind LLM ~100% vs parser 76-100%); keep `reasoning_effort` none (low scored worse and was slower: 124 vs 127 of 133); undefined windows and contradicting "counting" wording = a missing fact (watcher's BUG-C3 decision).
+- **Cost:** B's OpenAI testing used about $0.71 (pessimistic prices) of the shared credit; the rest is for the 48-hour grading.
+- **Spec refs:** RL §1.3-§1.8, §2; PS §8.2, §10, §11.
+- **Tests:** unchanged since 20:13 (all green; corpus 515/519).
+- **Deploy:** not deployed (log only).
+- **Problems / open questions:** none.
+- **Watcher items:** none.
+- **Next:** re-check after any further push; FINAL entry before 21:55.
