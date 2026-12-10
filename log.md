@@ -13,7 +13,7 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Broken / missing:** nothing known
 - **Work for worker B:** `logs/tasks-for-worker-b.md` (now B-8: second blind set on today's changes); B reports bugs in `logs/worker-b-rules.md` under "Bugs for worker A"
 - **Next 3 steps:** 1) fix whatever B (B-8 blind set) / QA / watcher report 2) feature freeze 21:30 3) final live replay, FINAL status by 21:50
-- **Blockers / questions for team lead:** (a) external uptime pinger on `/health` every 5 min (guide given in chat): please confirm it is set (the service now also pings itself every 3 min, see 19:50 entry, but an external monitor is the real guarantee); (b) optional (W-09): Render -> `night-watch-sh54` -> Settings -> Build Filters -> Ignored paths `*.md`, `logs/**`, `docs/**`, `tests/**`, `tools/**` (c) README "Team": teammate 3's GitHub handle (line marked HANDLE PENDING)
+- **Blockers / questions for team lead:** (a) external uptime pinger on `/health` every 5 min (guide given in chat): please confirm it is set (the service now also pings itself every 3 min, see 19:50 entry, but an external monitor is the real guarantee); (b) optional (W-09): Render -> `night-watch-sh54` -> Settings -> Build Filters -> Ignored paths `*.md`, `logs/**`, `docs/**`, `tests/**`, `tools/**`
 <!-- STATUS:END -->
 
 ---
@@ -387,3 +387,14 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** teammate 3's handle (status block). **Timestamp correction:** the previous entry headed "20:40" was written at 20:35 (commit 4faf625).
 - **Watcher items:** none.
 - **Next:** fill teammate 3's handle when it arrives; FINAL by 21:50.
+
+### [20:37 BST] README Team: teammate 3's handle (held for the final push)
+- **Goal:** the team lead (via the watcher) gave teammate 3's GitHub handle.
+- **Changes:** `README.md` "Team": the HANDLE PENDING line replaced by teammate 3's handle (QA; no AI assistant used). No placeholder left in README. Status block: blocker (c) removed. Committed locally; goes out with the final push.
+- **Decisions:** none.
+- **Spec refs:** none.
+- **Tests:** docs only.
+- **Deploy:** not deployed yet (final push).
+- **Problems / open questions:** none.
+- **Watcher items:** W-24 complete.
+- **Next:** final live replay and FINAL status by 21:50.
