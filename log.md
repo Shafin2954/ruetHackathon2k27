@@ -7,7 +7,7 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Phase:** core done; rules: hand parser first -> OpenAI gpt-5.4-mini (Gemini flash-lite only if the parser cannot read the text) -> deterministic guards (invented keyword, window / include-current) -> parser tree or `unknown.*`; parser alone 458/458 on all corpora
 - **Live URL:** https://night-watch-sh54.onrender.com  (Render Free, Singapore, service `night-watch-sh54`, auto-deploy from `main`)
 - **Last replay (local, 20:48, both `RULES_LLM=off` and LLM on, + QA-REALISTIC-RULES 101/101):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all
-- **Last replay (live, 20:34, 7878fe2):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all; max latency 1.8 s
+- **Last replay (live, 20:52, ed38907 = code of 9889729, W-25):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; QA-REALISTIC-RULES `116/116`; dup identical on all; max latency 1.8 s
 - **Rule corpora (545 texts, 11 files):** compile path with LLM off `540/545` (5 None, no wrong trees); blind holdout2 `25/26`; LLM path with guards: blind F + G `61/61`, hard + D + E `89/89`, C + holdout `93/93`; guard flags 0 expected trees; B's features `30/30`, engine `65/65`, realistic night H `84/84`, B-6 OK
 - **Working:** everything in PS §5-§10 + rule compile with three layers
 - **Broken / missing:** nothing known
@@ -413,3 +413,14 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** none.
 - **Watcher items:** W-25 addressed.
 - **Next:** live replay; FINAL by 21:50.
+
+### [20:52 BST] Live replay of the W-25 deploy
+- **Goal:** the watcher wanted W-25 (a scoring change) replayed live.
+- **Changes:** `log.md` only (committed locally, pushed with the final push).
+- **Decisions:** replayed after Render reported ed38907 (B's verification commit, same app code as 9889729) live at 20:51:20.
+- **Spec refs:** organizer clarification 20:31; PS §5.
+- **Tests:** live `--dup`: `P-03 40/40 (1751ms)`, `CORE-ISO 77/77 (1134ms)`, `CORE-LEDGER 116/116 (1453ms)`, `CORE-ORDER 85/85 (1605ms)`, `CORE-RUSH 190/190 (998ms)`, `QA-REALISTIC-RULES 116/116 (143ms; includes B's W-25 acceptance deliveries)`, duplicates identical on all; `/health` ok. B: engine combination edges OK, night H 98/98 after B-9 (7a10eee).
+- **Deploy:** ed38907 live.
+- **Problems / open questions:** none.
+- **Watcher items:** W-25 live-verified.
+- **Next:** check-in 21:17; feature freeze 21:30; FINAL by 21:50.
