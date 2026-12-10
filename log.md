@@ -6,14 +6,14 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 ## Current status
 - **Phase:** core done; rules: hand parser first -> OpenAI gpt-5.4-mini (Gemini flash-lite only if the parser cannot read the text) -> deterministic guards (invented keyword, window / include-current) -> parser tree or `unknown.*`; parser alone 458/458 on all corpora
 - **Live URL:** https://night-watch-sh54.onrender.com  (Render Free, Singapore, service `night-watch-sh54`, auto-deploy from `main`)
-- **Last replay (local, 20:01, both `RULES_LLM=off` and LLM on):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all
+- **Last replay (local, 20:32, both `RULES_LLM=off` and LLM on):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all
 - **Last replay (live, 20:16, f379f42 = code of 725eae3):** Night 0 `40/40`; CORE-ISO `77/77`; CORE-LEDGER `116/116`; CORE-ORDER `85/85`; CORE-RUSH `190/190`; dup identical on all; max latency 2.0 s
-- **Rule corpora (519 texts, 10 files):** compile path with LLM off `515/519` (4 None, no wrong trees); blind F `38/42`, blind G `19/19`; LLM path with guards: blind F + G `61/61`, hard + D + E `89/89`, C + holdout `93/93`; guard flags 0 expected trees; B's features `30/30`, engine `65/65`, B-6 OK
+- **Rule corpora (545 texts, 11 files):** compile path with LLM off `540/545` (5 None, no wrong trees); blind holdout2 `25/26`; LLM path with guards: blind F + G `61/61`, hard + D + E `89/89`, C + holdout `93/93`; guard flags 0 expected trees; B's features `30/30`, engine `65/65`, realistic night H `84/84`, B-6 OK
 - **Working:** everything in PS §5-§10 + rule compile with three layers
 - **Broken / missing:** nothing known
 - **Work for worker B:** `logs/tasks-for-worker-b.md` (now B-8: second blind set on today's changes); B reports bugs in `logs/worker-b-rules.md` under "Bugs for worker A"
 - **Next 3 steps:** 1) fix whatever B (B-8 blind set) / QA / watcher report 2) feature freeze 21:30 3) final live replay, FINAL status by 21:50
-- **Blockers / questions for team lead:** (a) external uptime pinger on `/health` every 5 min (guide given in chat): please confirm it is set (the service now also pings itself every 3 min, see 19:50 entry, but an external monitor is the real guarantee); (b) optional (W-09): Render -> `night-watch-sh54` -> Settings -> Build Filters -> Ignored paths `*.md`, `logs/**`, `docs/**`, `tests/**`, `tools/**`
+- **Blockers / questions for team lead:** (a) external uptime pinger on `/health` every 5 min (guide given in chat): please confirm it is set (the service now also pings itself every 3 min, see 19:50 entry, but an external monitor is the real guarantee); (b) optional (W-09): Render -> `night-watch-sh54` -> Settings -> Build Filters -> Ignored paths `*.md`, `logs/**`, `docs/**`, `tests/**`, `tools/**` (c) README "AI assistants used": confirm whether teammate 3 used any AI assistant (line added only on your word); README "Team" section is still "_TBD by the team lead._": please give the member names
 <!-- STATUS:END -->
 
 ---
@@ -341,3 +341,16 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** none.
 - **Watcher items:** W-22 live-verified.
 - **Next:** check-ins at 20:22 / 20:53 / 21:17; FINAL by 21:50.
+
+### [20:33 BST] W-24 README AI assistants, W-23 field-word overlap (BUG-K1)
+- **Goal:** W-24 (BLOCKER, contest rule AGENTS.md §0.8): README "AI assistants used" still had the placeholders for B and QA. W-23 / B's BUG-K1 (holdout2 22/26, LLM-down only): "the payee's bank branch" -> `event.counterparty.bank`, "the agent's licence age" -> `event.customer.age_band`.
+- **Changes:**
+  - `README.md` "AI assistants used": teammate 2 (worker B + QA) used Claude Code (Anthropic, Claude Opus 5.5) for the blind corpora, feature and engine tests, bug reports, live replays and the video script draft; OpenAI `gpt-5.4-mini` for corpus measurement (`--llm`). Gemini line corrected (used only when the parser cannot read the text; B's R-6). Teammate 3: nothing added until the team lead confirms (status block).
+  - `app/fallback_parser.py`: payee bank / payee name go through `_tight()` like W-17 (whole phrase, nothing after it; "payee's bank branch" -> `unknown.payee_bank_branch`, "the bank of the payee" still the bank); the age band applies only when no other owner (agent, merchant, payee, device, card, beneficiary, biller) is named.
+- **Decisions:** "the agent's licence age is less than 30 days" now gives None (the agent branch gives up because "age" is a table word). Inside "both ... and ..." that never matches, the same as the expected `unknown.*` leaf; only under `not` / `either` would it differ, and only with the LLM down. Not worth more risk before the freeze.
+- **Spec refs:** RL §1.6 item 5, AGENTS.md §0.8.
+- **Tests:** `tests/test_rules_corpus.py` -> `b 86/86`, `c 46/46`, `d 33/33`, `e 20/20`, `f 38/42`, `g 19/19`, `hard 36/36`, `holdout 47/47`, `holdout2 25/26`, `wide 171/171`, `corpus: 540/545 fallback`, compile path `540/545`, never worse OK, guard OK (all 5 misses None, no wrong trees). `tests/test_core_compile_guard.py` OK; features `30/30`; engine B-6 OK, realistic night H `84/84`, combination edges OK; field-phrase differential vs 20db495 unchanged; probes: "the payee's bank is", "the bank of the payee is one of", "the payee's name is", "the name of the payee is something other than", "the customer's age band is" all still map to their fields. Local replay (20:32) on `RULES_LLM=off` and LLM servers: Night 0 `40/40`, CORE-ISO `77/77`, CORE-LEDGER `116/116`, CORE-ORDER `85/85`, CORE-RUSH `190/190`, duplicates identical on all.
+- **Deploy:** this push auto-deploys (also carries the 20:16 log entry).
+- **Problems / open questions:** team lead: teammate 3's assistant and the Team section (status block).
+- **Watcher items:** W-24, W-23 addressed; W-22 live-verified at 20:16.
+- **Next:** live replay after the deploy; check-ins 20:53 / 21:17; FINAL by 21:50.

@@ -254,7 +254,8 @@ def _fact(s):
         return "event.memo"
     if re.search(r"segment|elderly|students?|salaried|expat", s):
         return "event.customer.segment"
-    if re.search(r"age band|aged|\bage\b", s) and "account" not in s:
+    if re.search(r"age band|aged|\bage\b", s) and "account" not in s \
+            and not re.search(r"\b(?:agent|merchant|payee|device|card|beneficiary|biller)\b", s):   # W-23
         return "event.customer.age_band"
     if re.search(r"\brail\b|sent by|sent over|sent via", s):
         return "event.rail"
@@ -275,10 +276,10 @@ def _fact(s):
             return "event.beneficiary.name"
         return "event.beneficiary.account_id"
     if "payee" in s:
-        if "bank" in s:
-            return "event.counterparty.bank"
+        if "bank" in s:      # W-23: "the payee's bank branch" is not the bank
+            return _tight(s, r"\bpayee(?:'s)? bank\b|\bpayee(?:'s)?\b|\bbank\b", "event.counterparty.bank")
         if "name" in s:
-            return "event.counterparty.name"
+            return _tight(s, r"\bpayee(?:'s)? name\b|\bpayee(?:'s)?\b|\bname\b", "event.counterparty.name")
         if "account" in s:
             return _tight(s, r"\bpayee(?:'s)?(?: account)?\b|\baccount\b", "event.counterparty.account_id")
         return _tight(s, r"\bpayee(?:'s)?\b", None)
