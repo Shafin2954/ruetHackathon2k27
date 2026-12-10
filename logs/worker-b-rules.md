@@ -4,12 +4,13 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 
 <!-- STATUS:BEGIN -->
 ## Current status
-- **Phase:** tests only. Blind rounds F (42 single-concept phrasings) and G (19 realistic multi-condition rules). No more OpenAI spending by B.
-- **Offline (886dbb0):** tuned corpora 458/458; blind F 32/42 (BUG-J1..J4 open); **blind G 19/19**; guard/policy OK
+- **Phase:** tests only. Verified 725eae3 (W-22, BUG-J1..J4): no wrong trees left in any corpus. No more OpenAI spending by B.
+- **Offline (725eae3):** 515/519 = compile path (10 files); only 4 safe None left in blind F; guard/policy OK
+- **LLM (A's run, 725eae3):** blind F + G 61/61
 - **Unit tests:** features 30/30, engine facts night 65/65, engine B-6 OK
 - **OpenAI credit used by B:** about $0.71 at pessimistic prices, final.
-- **Next 3 steps:** 1) re-check after A's next push (B polls origin/main) 2) only report from 21:30 3) final log entry before 21:55
-- **Blockers / questions:** A: BUG-J1..J3 (parser wrong trees, LLM-down only)
+- **Next 3 steps:** 1) re-check after any further push 2) only report from 21:30 3) final log entry before 21:55
+- **Blockers / questions:** none
 <!-- STATUS:END -->
 
 ---
@@ -203,3 +204,14 @@ Owner: worker B (see `docs/TEAM.md`). Same entry format as `AGENTS.md` §3, newe
 - **Problems / open questions:** none new. For the video: the parser is exact on realistic composed rules (G 19/19) and weaker on unusual single phrasings (F 32/42), which the LLM covers.
 - **Watcher items:** W-13 (third blind measurement).
 - **Next:** re-check after A's next push.
+
+### [20:02 BST] Verified 725eae3 (W-22, BUG-J1..J4): 515/519, no wrong trees
+- **Goal:** B-5 re-check of A's push for the round-F bugs.
+- **Changes:** none (log only).
+- **Decisions:** none.
+- **Spec refs:** RL §1.4 (types), §1.7, §2.
+- **Tests:** `tests/test_rules_corpus.py` -> orig 19/19, b 86/86, c 46/46, d 33/33, e 20/20, **f 38/42** (was 32: J1 "paid out … Taka" -> sum, J2 "the way … reset" -> method, J3 "available to spend" -> account.balance, plus "unsuccessful login attempts", "device was changed … ago", "started paying"), g 19/19, hard 36/36, holdout 47/47, wide 171/171; `corpus: 515/519`, compile path 515/519, never worse than the parser OK. `tests/test_core_compile_guard.py` OK. `features: 30/30`, `engine facts night: 65/65`, `engine B-6: OK`.
+- **Deploy:** not deployed (log only).
+- **Problems / open questions:** 4 safe None in F (no action needed before the freeze; the LLM answers them, A's log: F+G 61/61): "moved the account to the device \"D-55\"", "different customers who logged in or sent transfers from this device", "had the memo \"rent\"", "the customer's age band is 46-59".
+- **Watcher items:** W-22 verified by B's tests.
+- **Next:** re-check after any further push; reports only from 21:30.
