@@ -10,6 +10,7 @@ and returns exactly one correct decision per event.
 - Base URL: **https://night-watch-sh54.onrender.com** (Render web service, Singapore, one instance, one process)
 - `GET /` → an animated walkthrough of the practice night, with a button that runs it on the live service
 - `GET /health` → `200 {"status":"ok"}`
+- Since the contest ended, the paid LLM path is **off by default**: the hand-written parser compiles the rules. Set `RULES_LLM=on` to use OpenAI / Gemini.
 - `POST /decide` → one event in, one decision out (see `problem/Night_Watch_Problem_Statement.pdf` §5–8)
 
 ## Architecture
@@ -98,8 +99,8 @@ python tools/replay_night.py --base http://127.0.0.1:8000 tests/nights/*.json
 python -X utf8 tests/make_rules_corpus_wide.py && python -X utf8 tests/test_rules_corpus.py
 # feature calculator, one test per keyword-table row (worker B)
 python -X utf8 tests/test_rules_features.py
-# the whole service without any LLM (the safety net alone)
-RULES_LLM=off uvicorn app.main:app --port 8000 --workers 1
+# the whole service with the LLM path on (uses your API credit; the default is off)
+RULES_LLM=on uvicorn app.main:app --port 8000 --workers 1
 ```
 On Windows use `127.0.0.1`, not `localhost` (each `localhost` request waits 2 s for an IPv6 fallback).
 

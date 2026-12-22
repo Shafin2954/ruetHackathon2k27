@@ -139,8 +139,15 @@ def _client_get():
     return _client
 
 
+def llm_enabled():
+    """The paid LLM APIs are used only with RULES_LLM=on. Default off: /decide is public, so anyone could spend the credit."""
+    return os.environ.get("RULES_LLM", "off").strip().lower() == "on"
+
+
 async def warmup():
     """Open the TLS connections to the LLM APIs before the first night (cold first compile took ~5 s on Render)."""
+    if not llm_enabled():
+        return
     try:
         if _openai_key():
             await _client_get().get("https://api.openai.com/v1/models/" + MODEL,
@@ -401,7 +408,7 @@ async def _compile_text(text, deadline):
     except Exception as e:  # noqa: BLE001
         hand_first = None
         errors.append("hand: %s" % e)
-    if os.environ.get("RULES_LLM", "on") != "off":      # RULES_LLM=off: test the fallback parser alone
+    if llm_enabled():      # otherwise the hand-written parser works alone
         try:
             if hand_first is not None:
                 res = await _llm_hedged(text, min(deadline, time.monotonic() + PRIMARY_ALONE_S), outcome, errors, hedge=False)

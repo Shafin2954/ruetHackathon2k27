@@ -130,6 +130,8 @@ def _select():
         f = sys.argv[sys.argv.index("--only") + 1]
         CORPUS = [i for i in CORPUS if i["_file"] == f]
     cap = int(sys.argv[sys.argv.index("--max") + 1]) if "--max" in sys.argv else 150
+    if "--llm" in sys.argv:
+        os.environ["RULES_LLM"] = "on"      # off by default
     if "--llm" in sys.argv and len(CORPUS) > cap:
         print("capping --llm run to %d of %d texts (credit guard)" % (cap, len(CORPUS)))
         CORPUS = CORPUS[:cap]

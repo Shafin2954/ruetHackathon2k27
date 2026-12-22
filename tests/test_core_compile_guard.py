@@ -94,7 +94,7 @@ async def policy(text, mode, llm_fact="event.amount"):
 
 
 def policy_tests():
-    os.environ.pop("RULES_LLM", None)
+    os.environ["RULES_LLM"] = "on"
     gem = C.FALLBACK_MODEL
     cases = [
         ("parser has tree, OpenAI ok -> OpenAI", GOOD, "ok", lambda r: r[0] == "llm:" + C.MODEL and gem not in r[1]),

@@ -456,3 +456,14 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** the git hooks still block commits because of the contest freeze date.
 - **Watcher items:** none.
 - **Next:** merge to deploy.
+
+### [22 Dec 2026] Paid LLM path off by default
+- **Goal:** `/decide` is public, so anyone could spend the team's API credit; the team lead asked for the paid API to be unreachable.
+- **Changes:** `app/compiler.py` (`llm_enabled()`, checked before every compile and in `warmup()`), `tests/test_core_compile_guard.py` (turns the path on for its fake models), `.env.example`, `README.md`, `app/home.html`.
+- **Decisions:** `RULES_LLM` now has to be `on` to call OpenAI or Gemini. The default is the hand parser alone: 540 of 545 corpus texts, no wrong trees; the other 5 compile to "never matches".
+- **Spec refs:** RL §1.7.
+- **Tests:** all test files pass; all replay nights fully correct with keys set and `RULES_LLM` unset, with zero outbound LLM requests.
+- **Deploy:** goes live with the merge to `main`.
+- **Problems / open questions:** none.
+- **Watcher items:** none.
+- **Next:** none.
