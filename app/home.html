@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Night Watch</title>
+<meta name="description" content="A real-time fraud rule engine, shown working through one bank night.">
+<style>
+:root{color-scheme:dark;--bg:#07322f;--deep:#04211f;--panel:#0d433e;--line:#2b665f;--ink:#f1f6e4;--soft:#b4cfc3;--moon:#e8f5b8;--stop:#ff7d66}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;overflow-x:clip}
+a{color:var(--moon)}h1,h2,h3,p,ol,ul{margin:0}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.in{max-width:1180px;margin:auto}
+header{position:relative;padding:clamp(28px,4vw,52px) max(5vw,16px) clamp(120px,17vw,210px);overflow:hidden}
+h1{font-size:clamp(38px,6vw,60px);line-height:1.02;font-weight:800;letter-spacing:-.02em}
+header p{max-width:36em;margin-top:14px;font-size:18px;color:var(--soft)}
+header svg{position:absolute;left:0;bottom:-1px;width:100%;height:clamp(150px,24vw,290px)}
+.up{display:inline-block;margin-top:16px;font-size:15px}
+#show{background:var(--deep);padding-top:26px}
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15}
+.btns{display:flex;gap:8px}
+button{min-height:44px;padding:0 18px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);font:600 16px/1 inherit;font-family:inherit;cursor:pointer}
+button:hover{border-color:var(--moon)}button:focus-visible,a:focus-visible{outline:3px solid var(--moon);outline-offset:2px}
+button.main{background:var(--moon);color:#10302b;border-color:var(--moon)}button:disabled{opacity:.5;cursor:default}
+#slips{list-style:none;padding:0;display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-top:24px}
+#slips li{height:86px;padding:9px 10px;border:1px dashed var(--line);border-radius:5px;color:var(--soft);font-size:13px;line-height:1.25}
+#slips b{display:block;font-size:22px;line-height:1.15}
+#slips li.got{border-style:solid;background:var(--ink);color:#17362f;animation:drop .45s ease-out}
+#slips li.wait{border-style:solid;border-color:var(--stop);color:var(--ink);background:#4b2a26}
+#slips li.now{box-shadow:0 0 0 3px var(--moon)}
+@keyframes drop{from{transform:translateY(-26px);opacity:0}}
+#line{list-style:none;padding:0;display:grid;grid-template-columns:repeat(6,1fr);margin:30px 0 26px;position:relative}
+#line::before{content:"";position:absolute;left:8.33%;right:8.33%;top:11px;height:3px;background:var(--line)}
+#line li{text-align:center;font-size:15px;color:var(--soft);position:relative}
+#line li::before{content:"";display:block;width:25px;height:25px;margin:0 auto 8px;border-radius:50%;background:var(--deep);border:3px solid var(--line);transition:background .3s,transform .3s}
+#line li.past::before{background:var(--line)}
+#line li.on{color:var(--ink);font-weight:700}#line li.on::before{background:var(--moon);border-color:var(--moon);transform:scale(1.25)}
+.stage{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);min-height:268px}
+#say h3{font-size:23px;line-height:1.2}#say p{margin-top:8px;color:var(--soft);max-width:60ch}
+#more{margin-top:14px;display:grid;gap:6px}
+.row{display:flex;gap:12px;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}
+.row b{flex:none;text-align:right;white-space:nowrap}.yes{color:var(--moon)}.no{color:var(--stop)}
+.verdict{font-size:clamp(44px,7vw,72px);font-weight:800;line-height:1;color:var(--stop)}
+.acct{background:var(--panel);border-radius:8px;padding:18px 20px;align-self:start}
+.acct strong{display:block;font-size:34px;line-height:1.15;font-variant-numeric:tabular-nums}
+.bar{height:14px;margin:12px 0 10px;border-radius:3px;background:var(--stop);overflow:hidden}
+.bar i{display:block;height:100%;width:100%;background:var(--moon);transition:width .8s}
+.acct small{font-size:14px;color:var(--soft)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,4vw,60px)}
+.two p,.two li{color:var(--soft);margin-top:10px}
+dl{margin:14px 0 0}dt{font-weight:700;margin-top:14px}dd{margin:2px 0 0;color:var(--soft)}
+pre{overflow-x:auto;background:var(--deep);border-radius:8px;padding:16px;font:14px/1.5 ui-monospace,Consolas,monospace;margin:14px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;min-height:90px}
+#run{margin-top:16px}
+footer{background:var(--deep);color:var(--soft);font-size:15px}
+@media(max-width:700px){.stage,.two{grid-template-columns:minmax(0,1fr)}
+#slips{gap:4px}#slips li{height:62px;padding:6px;text-align:center}#slips span{display:none}
+#line li{font-size:13px;line-height:1.2}.stage{min-height:0}#say{min-height:300px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="in" style="position:relative;z-index:1">
+<h1>Night Watch</h1>
+<p>A bank sends its night as a stream of events, sometimes late, repeated or out of order. The risk desk writes its rules in plain English. This service returns one decision for every event.</p>
+<span class="up" id="up" role="status">Checking the service…</span>
+</div>
+<svg viewBox="0 0 1200 290" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+<circle cx="860" cy="70" r="50" fill="#e8f5b8"/><circle cx="879" cy="58" r="43" fill="#07322f"/>
+<path fill="#0f4a44" d="M0 290V170h70v-34h60v50h50V96h74v84h56v-40h70v60h60V120h30l24-28 24 28h30v80h70v-54h80v40h60v-72h64v90h70v-50h76v66h70v-40h92v144z"/>
+<path fill="#04211f" d="M0 290v-62h110v-46h90v60h120v-34h90v30h390v-20h110v-60h84v66h90v-34h116v100z"/>
+<path fill="#d9e6c4" d="M430 290V176h340v114z"/><path fill="#f1f6e4" d="M410 176 600 96l190 80z"/><path fill="#b5c9a4" d="M600 96l190 80H600zM410 176h380v12H410z"/>
+<g fill="#8fae98"><path d="M452 196h30v94h-30zM522 196h30v94h-30zM648 196h30v94h-30zM718 196h30v94h-30z"/></g>
+<path fill="#07322f" d="M574 290v-74a26 26 0 0 1 52 0v74z"/><circle cx="600" cy="148" r="13" fill="#ff7d66"/>
+<g fill="#e8f5b8"><path d="M132 200h12v14h-12zM164 200h12v14h-12zM132 228h12v14h-12zM342 226h12v14h-12zM376 226h12v14h-12zM930 180h12v14h-12zM960 180h12v14h-12zM960 208h12v14h-12zM1110 226h12v14h-12zM1150 226h12v14h-12zM30 246h12v14H30z"/></g>
+</svg></header>
+
+<section class="band" id="show"><div class="in">
+<div class="top"><h2>One night, seven events</h2>
+<div class="btns"><button id="back" aria-label="Previous step">Back</button><button id="play" class="main">Pause</button><button id="next" aria-label="Next step">Next</button></div></div>
+<ol id="slips" aria-label="Events by sequence number"></ol>
+<ol id="line" aria-label="Processing steps"></ol>
+<div class="stage"><div id="say"></div>
+<div class="acct"><small>Account A-113, available</small><strong id="bal"></strong><div class="bar"><i id="fill"></i></div><small id="held"></small></div></div>
+</div></section>
+
+<section class="band"><div class="in two">
+<div><h2>Try it on this server</h2>
+<p>This sends the same seven events to <code>/decide</code>, with event 4 ahead of event 3, and shows the server's real answer to the transfer.</p>
+<button id="run" class="main">Send the night</button>
+<pre id="out" aria-live="polite">The answer will appear here.</pre></div>
+<div><h2>What it handles</h2><dl>
+<dt>The same event sent twice</dt><dd>The first answer is replayed. If the contents changed, it returns a 409.</dd>
+<dt>An event that never arrives</dt><dd>It waits for the night's time limit, then moves on. A late copy gets a 409.</dd>
+<dt>Many payments at once</dt><dd>A night's events are processed one at a time, so the same money can't be spent twice.</dd>
+<dt>A rule written in English</dt><dd>It becomes a checked condition tree. A hand-written parser can do this when no language model is available.</dd>
+</dl></div></div></section>
+
+<footer class="band"><div class="in">Built in four hours for the RUET CSE Fest 2K27 AI Hackathon by <a href="https://github.com/Shafin2954">Shafin2954</a>, <a href="https://github.com/Atef-ui">Atef-ui</a> and <a href="https://github.com/Whimsilib">Whimsilib</a>. <a href="https://github.com/Shafin2954/ruetHackathon2k27">Read the code</a>. The events come from the organisers' practice night and are not real customer data.</div></footer>
+
+<script type="application/json" id="night">[{"session_id":"S-014","seq":1,"received_at":"2026-12-10T22:30:00+06:00","ts":"2026-12-10T22:30:00+06:00","type":"SESSION_START","config":{"night_start":"2026-12-10T22:30:00+06:00","night_end":"2026-12-11T04:00:00+06:00","hold_capacity_per_hour":5,"gap_timeout_ms":1500,"accounts":[{"account_id":"A-113","customer_id":"C-113","balance":80000}],"rules":{"version":"R-1","default":{"decision":"APPROVE","reason":"NONE"},"rules":[{"id":"R-ATO-02","priority":10,"enabled":true,"text":"If the customer's SIM was swapped 60 minutes ago or less, and it's a transfer to a payee they have never paid before, and on top of both of those either the amount is 50000 Taka or more or the account has already sent 1 or more outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 10 minutes before this one, then decline it as an account takeover, freeze the account, and don't check any further rules."}]}}},{"session_id":"S-014","seq":2,"received_at":"2026-12-10T22:40:02+06:00","ts":"2026-12-10T22:40:00+06:00","type":"LOGIN","customer":{"id":"C-113","segment":"SALARIED","age_band":"26-35","avg_monthly_out":30000,"home_geo":"Rajshahi","account_age_days":1460,"last_active_days":1},"device_id":"D-ff02","geo":"Dhaka","success":false},{"session_id":"S-014","seq":3,"received_at":"2026-12-10T23:06:10+06:00","ts":"2026-12-10T23:03:00+06:00","type":"LOGIN","customer":{"id":"C-113","segment":"SALARIED","age_band":"26-35","avg_monthly_out":30000,"home_geo":"Rajshahi","account_age_days":1460,"last_active_days":1},"device_id":"D-ff02","geo":"Dhaka","success":false},{"session_id":"S-014","seq":4,"received_at":"2026-12-10T23:05:04+06:00","ts":"2026-12-10T23:05:00+06:00","type":"SIM_SWAP","customer":{"id":"C-113","segment":"SALARIED","age_band":"26-35","avg_monthly_out":30000,"home_geo":"Rajshahi","account_age_days":1460,"last_active_days":1}},{"session_id":"S-014","seq":5,"received_at":"2026-12-10T23:10:00+06:00","ts":"2026-12-10T23:10:00+06:00","type":"RULES_UPDATE","rules":{"version":"R-2","default":{"decision":"APPROVE","reason":"NONE"},"rules":[{"id":"R-ATO-02","priority":10,"enabled":true,"text":"Decline it as an account takeover and freeze the account when three things come together: the customer's latest SIM swap was 60 minutes ago or less, it's a transfer to a payee this customer has never paid before, and either the amount is at least 50000 Taka or this account already made at least 1 outgoing payment (a transfer, MFS cash-out, card payment or bill payment) in the 10 minutes before this one. Once that matches, don't check any further rules."},{"id":"R-ATO-03","priority":20,"enabled":true,"text":"If the customer has failed to log in 2 or more times in the 45 minutes before this event, and their SIM was swapped 60 minutes ago or less, hold it for the analysts as an account takeover, and keep checking the rest."}]}},{"session_id":"S-014","seq":6,"received_at":"2026-12-10T23:20:03+06:00","ts":"2026-12-10T23:20:00+06:00","type":"TRANSFER","customer":{"id":"C-113","segment":"SALARIED","age_band":"26-35","avg_monthly_out":30000,"home_geo":"Rajshahi","account_age_days":1460,"last_active_days":1},"account_id":"A-113","rail":"NPSB","device_id":"D-ff02","geo":"Dhaka","counterparty":{"account_id":"X-771","bank":"Eastern Bank","name":"Rakib Traders","first_seen":null},"amount":15000,"memo":"invest bonus"},{"session_id":"S-014","seq":7,"received_at":"2026-12-10T23:30:00+06:00","ts":"2026-12-10T23:30:00+06:00","type":"SESSION_END"}]</script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const names=['Night starts','Login fails','Login fails','SIM swapped','New rules','Transfer','Night ends'];
+const stops=['Arrive','Order','Facts','Rules','Decide','Ledger'];
+const row=(a,b,c='')=>`<div class="row"><span>${a}</span><b class="${c}">${b}</b></div>`;
+// now: event, at: stop, done: highest processed event, wait: buffered events
+const steps=[
+{now:1,at:3,done:1,t:'The night opens with one rule',p:'Account A-113 holds 80,000 Taka. The desk\'s English rule is turned into a condition the engine can check.'},
+{now:2,at:2,done:2,t:'A login fails at 22:40',p:'There is no money to decide on, so the answer is a plain ACK. The engine remembers the failure.',m:row('Failed logins','1')},
+{now:4,at:1,done:2,wait:[4],t:'Event 4 arrives before event 3',p:'It can\'t be processed yet. It waits in a buffer until event 3 turns up or the time limit passes.'},
+{now:3,at:1,done:4,t:'Event 3 arrives and fills the gap',p:'Now 3 and 4 run in the right order.',m:row('Failed logins','2')+row('SIM swapped','23:05')},
+{now:5,at:3,done:5,t:'The desk rewrites its rules',p:'From this point the night follows version R-2, which has two rules.',m:row('R-ATO-02','Decline and freeze')+row('R-ATO-03','Hold for the analysts')},
+{now:6,at:0,done:5,t:'A transfer comes in at 23:20',p:'Someone wants to send 15,000 Taka to Rakib Traders, a payee this customer has never paid.'},
+{now:6,at:2,done:5,t:'The engine looks back over the night',p:'It works out each fact the rules need.',m:row('Since the SIM swap','15 minutes')+row('Payee is new','Yes')+row('Payments out, last 10 minutes','0')+row('Failed logins, last 45 minutes','2')},
+{now:6,at:3,done:5,t:'Only the second rule matches',p:'R-ATO-02 also needs 50,000 Taka or more, or another recent payment. Neither is true.',m:row('R-ATO-02: swap, new payee, and large or repeated','No match','no')+row('R-ATO-03: 2 failed logins and a recent swap','Match','yes')},
+{now:6,at:4,done:5,t:'',p:'The reason given is ACCOUNT_TAKEOVER, from rule R-ATO-03. An analyst makes the final call.',v:'HOLD'},
+{now:6,at:5,done:6,held:1,t:'The money is set aside',p:'15,000 Taka is reserved. It hasn\'t left the account, but it can\'t be spent while the hold is open.'},
+{now:7,at:0,done:7,held:1,t:'The night ends',p:'Seven events in, seven answers out.'}];
+let i=0,timer=null;
+$('line').innerHTML=stops.map(s=>`<li>${s}</li>`).join('');
+$('slips').innerHTML=names.map((n,k)=>`<li><b>${k+1}</b><span>${n}</span></li>`).join('');
+const draw=()=>{const s=steps[i],w=s.wait||[];
+[...$('slips').children].forEach((e,k)=>{const n=k+1,here=n<=s.done||n===s.now;e.className=w.includes(n)?'wait now':(here?'got':'')+(n===s.now?' now':'');e.setAttribute('aria-label',`Event ${n}, ${names[k]}: ${w.includes(n)?'waiting':n<=s.done?'processed':here?'in progress':'not here yet'}`)});
+[...$('line').children].forEach((e,k)=>e.className=k===s.at?'on':k<s.at?'past':'');
+$('say').innerHTML=(s.v?`<div class="verdict">${s.v}</div>`:`<h3>${s.t}</h3>`)+`<p>${s.p}</p><div id="more">${s.m||''}</div>`;
+$('bal').textContent=(s.held?'65,000':'80,000')+' Taka';$('fill').style.width=s.held?'81.25%':'100%';
+$('held').textContent=s.held?'15,000 Taka on hold':'Nothing on hold';
+$('back').disabled=i===0;$('next').disabled=i===steps.length-1};
+const label=()=>$('play').textContent=timer?'Pause':i===steps.length-1?'Replay':'Play';
+const stop=()=>{clearInterval(timer);timer=null;label()};
+const play=()=>{if(i===steps.length-1)i=0;draw();timer=setInterval(()=>{i++;draw();if(i===steps.length-1)stop()},3800);label()};
+$('play').onclick=()=>timer?stop():play();
+$('back').onclick=()=>{i=Math.max(0,i-1);stop();draw()};
+$('next').onclick=()=>{i=Math.min(steps.length-1,i+1);stop();draw()};
+draw();matchMedia('(prefers-reduced-motion:reduce)').matches?label():play();
+
+fetch('/health').then(r=>r.json()).then(d=>$('up').textContent=d.status==='ok'?'The service is running.':'The service reported a problem.').catch(()=>$('up').textContent='The service could not be reached.');
+
+const night=JSON.parse($('night').textContent);
+$('run').onclick=async()=>{const b=$('run'),out=$('out');b.disabled=true;out.textContent='Sending…';
+const id='demo-'+Math.random().toString(36).slice(2,12);
+const send=async n=>{const r=await fetch('/decide',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...night[n-1],session_id:id})});const body=await r.json();if(!r.ok)throw Error(body.error||r.status);return body};
+try{await send(1);await send(2);const four=send(4);four.catch(()=>{});await new Promise(r=>setTimeout(r,150));await send(3);await four;await send(5);
+const t=performance.now(),a=await send(6),ms=Math.round(performance.now()-t);await send(7);
+out.textContent=JSON.stringify(a,null,2)+`\n\nTransfer answered in ${ms} ms, including the network.`}
+catch(e){out.textContent='That didn\'t work: '+e.message+'. Try again in a moment.'}
+b.disabled=false};
+}
+</script>
+</body></html>

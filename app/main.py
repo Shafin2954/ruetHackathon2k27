@@ -1,4 +1,4 @@
-"""Night Watch HTTP layer: GET /health and POST /decide (PS §5, §8).
+"""Night Watch HTTP layer: GET /health and POST /decide (PS §5, §8), plus a demo page at GET /.
 
 Request flow for POST /decide:
   body -> JSON object? (400 MALFORMED_JSON) -> shape validation (400 MISSING_FIELD / INVALID_FIELD / UNKNOWN_TYPE)
@@ -14,7 +14,7 @@ import time
 
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 from . import compiler
@@ -36,6 +36,9 @@ SESSIONS = {}                 # session_id -> Sequencer (seq.night is the Night)
 SESSION_IDLE_GC_S = 6 * 3600
 _req_count = 0
 
+with open(os.path.join(os.path.dirname(__file__), "home.html"), encoding="utf-8") as _f:
+    HOME_HTML = _f.read()
+
 
 def err(code, status=400):
     return JSONResponse({"error": code}, status_code=status)
@@ -45,6 +48,10 @@ def _gc():
     now = time.monotonic()
     for sid in [s for s, q in SESSIONS.items() if now - q.last_activity > SESSION_IDLE_GC_S]:
         SESSIONS.pop(sid, None)
+
+
+async def home(request: Request):
+    return HTMLResponse(HOME_HTML)
 
 
 async def health(request: Request):
@@ -116,6 +123,7 @@ async def on_startup():
 
 
 app = Starlette(on_startup=[on_startup], routes=[
+    Route("/", home, methods=["GET"]),
     Route("/health", health, methods=["GET", "HEAD"]),
     Route("/decide", decide, methods=["POST"]),
 ])

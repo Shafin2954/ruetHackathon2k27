@@ -8,6 +8,7 @@ and returns exactly one correct decision per event.
 
 ## Live service
 - Base URL: **https://night-watch-sh54.onrender.com** (Render web service, Singapore, one instance, one process)
+- `GET /` → an animated walkthrough of the practice night, with a button that runs it on the live service
 - `GET /health` → `200 {"status":"ok"}`
 - `POST /decide` → one event in, one decision out (see `problem/Night_Watch_Problem_Statement.pdf` §5–8)
 

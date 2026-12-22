@@ -445,3 +445,14 @@ Format and rules: see `AGENTS.md` §3. Status block is rewritten every commit; e
 - **Problems / open questions:** team lead: confirm the external uptime monitor; make the repo public at 22:00.
 - **Watcher items:** final-push request done.
 - **Next:** none. Frozen.
+
+### [22 Dec 2026] Home page with an animated walkthrough
+- **Goal:** the bare service URL returned 404, so visitors could not see what the project does. Added after the contest at the team lead's request.
+- **Changes:** `app/home.html` (new, one self-contained file), `app/main.py` (`GET /` serves it), `README.md` (one line). `/health` and `/decide` are unchanged.
+- **Decisions:** the animation follows the organisers' practice night (`problem/Night_Watch_Night_0.json`). A button sends those seven events to `/decide` with a random `session_id`, delivering seq 4 before seq 3. The status block is left as the record of the contest state.
+- **Spec refs:** none, outside the graded API.
+- **Tests:** `RULES_LLM=off`: all test files pass and every replay night is fully correct; page checked in a browser at 1280 px and 375 px, live-run button returns HOLD by R-ATO-03 with balance 65000.
+- **Deploy:** not deployed; a merge to `main` redeploys the service.
+- **Problems / open questions:** the git hooks still block commits because of the contest freeze date.
+- **Watcher items:** none.
+- **Next:** merge to deploy.
